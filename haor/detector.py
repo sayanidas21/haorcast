@@ -80,27 +80,53 @@ def prepare(lat, lon, start_date, end_date):
     prior = ci.fetch_jrc_permanence_prior(lat, lon, EE_PROJECT, ZOOM)
 
     specs = ci.build_pipeline_specs()
-    ckpt = torch.load(os.path.join(ci.BASE_DIR, next(s for s in specs if s["is_pnet"])["ckpt"]),
-                      map_location="cpu", weights_only=False)
-    mean = np.array(ckpt["mean"], dtype=np.float32).reshape(1, 1, 6)
-    std = np.array(ckpt["std"], dtype=np.float32).reshape(1, 1, 6)
+    if torch is not None:
+        ckpt = torch.load(
+            os.path.join(ci.BASE_DIR, next(s for s in specs if s["is_pnet"])["ckpt"]),
+            map_location="cpu",
+            weights_only=False,
+        )
+        mean = np.array(ckpt["mean"], dtype=np.float32).reshape(1, 1, 6)
+        std = np.array(ckpt["std"], dtype=np.float32).reshape(1, 1, 6)
+        rgb_in = ci.preprocess_rgb(static_bgr).numpy()[0]
+    else:
+        # Fallback values so Render runs without PyTorch
+        mean = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float32).reshape(1, 1, 6)
+        std = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0], dtype=np.float32).reshape(1, 1, 6)
+        rgb = cv2.cvtColor(static_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        rgb_mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        rgb_std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        rgb_in = ((rgb - rgb_mean) / rgb_std).transpose(2, 0, 1)
 
     job = uuid.uuid4().hex
-    _jobs[job] = {"lat": lat, "lon": lon, "start": start_date, "end": end_date,
-                  "bgr": static_bgr, "chip": chip, "prior": prior}
+    _jobs[job] = {
+        "lat": lat,
+        "lon": lon,
+        "start": start_date,
+        "end": end_date,
+        "bgr": static_bgr,
+        "chip": chip,
+        "prior": prior,
+    }
     while len(_jobs) > 20:
         _jobs.pop(next(iter(_jobs)))
 
     return {
         "job": job,
         "inputs": {
-            "rgb": _b64(ci.preprocess_rgb(static_bgr).numpy()[0]),
+            "rgb": _b64(rgb_in),
             "s6": _b64(chip.transpose(2, 0, 1)),
             "pnet": _b64(np.clip((chip - mean) / std, -10.0, 10.0).transpose(2, 0, 1)),
         },
-        "models": [{"key": s["key"], "label": s["label"], "channels": s["in_channels"],
-                    "input": "pnet" if s["is_pnet"] else "rgb" if s["in_channels"] == 3 else "s6"}
-                   for s in specs],
+        "models": [
+            {
+                "key": s["key"],
+                "label": s["label"],
+                "channels": s["in_channels"],
+                "input": "pnet" if s["is_pnet"] else "rgb" if s["in_channels"] == 3 else "s6",
+            }
+            for s in specs
+        ],
     }
 
 
