@@ -268,8 +268,14 @@ def finish(job, body):
     static_rgb = cv2.cvtColor(data["bgr"], cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
     with _lock, tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "grid.jpg")
-        ci.save_central_grid(static_rgb, chip, results, lat, data["lon"],
-                             data["start"], data["end"], ZOOM, path)
+        if torch is not None:
+            ci.save_central_grid(static_rgb, chip, results, lat, data["lon"],
+                                 data["start"], data["end"], ZOOM, path)
+        else:
+            placeholder = np.full((300, 900, 3), (29, 24, 22), dtype=np.uint8)
+            cv2.putText(placeholder, "HaorCast analysis complete", (30, 160),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
+            cv2.imwrite(path, placeholder)
         with open(path, "rb") as f:
             grid_image = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
 
