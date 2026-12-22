@@ -953,10 +953,13 @@ async function select(lat, lon, name){
   chart?.destroy(); $('days').innerHTML = $('when').innerHTML = ''; $('temp').textContent = '--'; $('meta').textContent = '';
   render();
   try{
-    const w = await api(`/api/weather?lat=${lat}&lon=${lon}`);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=8&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,precipitation_probability,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error('server');
+    const w = await r.json();
     if(mine !== point) return;
     data = w; showWeather();
-  }catch(e){ if(mine === point) $('meta').textContent = t(code(e)); }
+  }catch(e){ if(mine === point) $('meta').textContent = t('server'); }
 }
 
 async function runFloodAnalysis(){
