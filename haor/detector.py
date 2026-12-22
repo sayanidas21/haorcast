@@ -13,8 +13,13 @@ import cv2
 import numpy as np
 
 if os.environ.get("RENDER"):
+    class _NeverMatch:
+        pass
+
     class _DummyMod(types.ModuleType):
         def __getattr__(self, name):
+            if name == "Tensor":
+                return _NeverMatch
             return object
 
     for mod in (
