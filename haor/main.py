@@ -208,6 +208,10 @@ def analyse(
         "similar_years": len(similar),
     }
 
+from datetime import datetime, timedelta, timezone
+
+BD_TZ = timezone(timedelta(hours=6))
+
 
 @app.get("/api/flood-risk")
 def flood_risk(
@@ -220,13 +224,36 @@ def flood_risk(
     temp: float = 26.0,
     wind_speed: float = 8.0,
 ):
-    today = date.today()
+    today = datetime.now(BD_TZ).date()
     if not date(1997, 1, 1) <= start < end <= today or (end - start).days > 365:
         raise HTTPException(400, "dates")
-    raw = get(FLOOD_URL, latitude=lat, longitude=lon, daily="river_discharge",
-              start_date="1996-01-01", end_date=today.isoformat())["daily"]
-    series = {date.fromisoformat(d): q
-              for d, q in zip(raw["time"], raw["river_discharge"]) if q is not None}
+
+    try:
+        raw = get(
+            FLOOD_URL,
+            latitude=lat,
+            longitude=lon,
+            daily="river_discharge",
+            start_date="1996-01-01",
+            end_date=today.isoformat(),
+        )["daily"]
+    except Exception as exc:
+        print(f"FLOOD_URL full range failed: {exc}; retrying shorter range")
+        fallback_start = (start - timedelta(days=365)).isoformat()
+        raw = get(
+            FLOOD_URL,
+            latitude=lat,
+            longitude=lon,
+            daily="river_discharge",
+            start_date=fallback_start,
+            end_date=end.isoformat(),
+        )["daily"]
+
+    series = {
+        date.fromisoformat(d): q
+        for d, q in zip(raw["time"], raw["river_discharge"])
+        if q is not None
+    }
     result = analyse(
         series,
         start,
@@ -240,9 +267,12 @@ def flood_risk(
     if result is None:
         raise HTTPException(404, "nodata")
     return result
+
+
 @app.get("/api/prepare")
 def prepare(lat: float, lon: float, start: date, end: date):
-    if not start < end <= date.today():
+    today = datetime.now(BD_TZ).date()
+    if not start < end <= today:
         raise HTTPException(400, "dates")
     try:
         from . import detector
@@ -250,7 +280,6 @@ def prepare(lat: float, lon: float, start: date, end: date):
     except Exception:
         traceback.print_exc()
         raise HTTPException(500, "modelerror")
-
 
 @app.post("/api/finish/{job}")
 def finish(job: str, body: bytes = Body(..., media_type="application/octet-stream")):
