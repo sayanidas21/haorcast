@@ -1,5 +1,5 @@
 import traceback
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from statistics import mean, median
 from pathlib import Path
 import requests
@@ -8,6 +8,8 @@ from fastapi.staticfiles import StaticFiles
 
 app = FastAPI()
 FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
+BD_TZ = timezone(timedelta(hours=6))
+_FLOOD_CACHE = {}
 
 
 def get(url, **params):
@@ -208,10 +210,6 @@ def analyse(
         "similar_years": len(similar),
     }
 
-from datetime import datetime, timedelta, timezone
-
-BD_TZ = timezone(timedelta(hours=6))
-
 
 @app.get("/api/flood-risk")
 def flood_risk(
@@ -228,32 +226,46 @@ def flood_risk(
     if not date(1997, 1, 1) <= start < end <= today or (end - start).days > 365:
         raise HTTPException(400, "dates")
 
-    try:
-        raw = get(
-            FLOOD_URL,
-            latitude=lat,
-            longitude=lon,
-            daily="river_discharge",
-            start_date="1996-01-01",
-            end_date=today.isoformat(),
-        )["daily"]
-    except Exception as exc:
-        print(f"FLOOD_URL full range failed: {exc}; retrying shorter range")
-        fallback_start = (start - timedelta(days=365)).isoformat()
-        raw = get(
-            FLOOD_URL,
-            latitude=lat,
-            longitude=lon,
-            daily="river_discharge",
-            start_date=fallback_start,
-            end_date=end.isoformat(),
-        )["daily"]
+    cache_key = (round(lat, 2), round(lon, 2), start.isoformat(), end.isoformat())
+    if cache_key in _FLOOD_CACHE:
+        series = _FLOOD_CACHE[cache_key]
+    else:
+        raw = None
+        try:
+            raw = get(
+                FLOOD_URL,
+                latitude=lat,
+                longitude=lon,
+                daily="river_discharge",
+                start_date="1996-01-01",
+                end_date=today.isoformat(),
+            )["daily"]
+        except Exception as exc:
+            print(f"FLOOD_URL full range failed: {exc}; retrying shorter range")
+            try:
+                fallback_start = (start - timedelta(days=365)).isoformat()
+                raw = get(
+                    FLOOD_URL,
+                    latitude=lat,
+                    longitude=lon,
+                    daily="river_discharge",
+                    start_date=fallback_start,
+                    end_date=end.isoformat(),
+                )["daily"]
+            except Exception as exc2:
+                print(f"FLOOD_URL shorter range failed: {exc2}")
+                raise HTTPException(
+                    429,
+                    "Open-Meteo rate limit reached on server IP. Please try again in a minute.",
+                )
 
-    series = {
-        date.fromisoformat(d): q
-        for d, q in zip(raw["time"], raw["river_discharge"])
-        if q is not None
-    }
+        series = {
+            date.fromisoformat(d): q
+            for d, q in zip(raw["time"], raw["river_discharge"])
+            if q is not None
+        }
+        _FLOOD_CACHE[cache_key] = series
+
     result = analyse(
         series,
         start,
@@ -280,6 +292,7 @@ def prepare(lat: float, lon: float, start: date, end: date):
     except Exception:
         traceback.print_exc()
         raise HTTPException(500, "modelerror")
+
 
 @app.post("/api/finish/{job}")
 def finish(job: str, body: bytes = Body(..., media_type="application/octet-stream")):
