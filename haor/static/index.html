@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HaorCast — হাওর পানি ও বন্যা বিশ্লেষণ</title>
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style>
+:root{
+  --bg:#eef5f5;
+  --header:#0d4f56;
+  --header-text:#ffffff;
+  --card:#ffffff;
+  --subcard:#f6fafa;
+  --text:#132a2e;
+  --muted:#5c767a;
+  --line:#d5e4e5;
+  --accent:#f5b301;
+  --teal:#0e747a;
+  --teal-hover:#0a5c61;
+  --highlight:#fef9e7;
+  --highlight-border:#f5b301;
+  --shadow:0 8px 24px rgba(13,79,86,.08);
+}
+.dark{
+  --bg:#0b1719;
+  --header:#081c1f;
+  --header-text:#e6f4f5;
+  --card:#112326;
+  --subcard:#162d31;
+  --text:#e4f1f2;
+  --muted:#8aa8ac;
+  --line:#213d42;
+  --accent:#ffcc33;
+  --teal:#28b5b5;
+  --teal-hover:#36caca;
+  --highlight:#2b2714;
+  --highlight-border:#e0b422;
+  --shadow:0 8px 28px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Roboto,"Noto Sans Bengali",system-ui,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  transition:background .25s,color .25s;
+}
+
+/* Header */
+.header-wrap{
+  background:var(--header);
+  color:var(--header-text);
+  position:relative;
+  padding-bottom:6px;
+  z-index:2000;
+  overflow:visible;
+}
+header{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  padding:12px 20px;
+  overflow:visible;
+}
+.brand{margin-right:auto;font-size:21px;font-weight:700;display:flex;align-items:center;gap:10px}
+.brand small{display:block;font-size:11.5px;font-weight:400;opacity:.8}
+.wave-divider{
+  display:block;
+  width:100%;
+  height:12px;
+  background:var(--bg);
+  border-top-left-radius:20px;
+  border-top-right-radius:20px;
+}
+
+/* Search & Google Places Autocomplete Dropdown */
+.search-box{position:relative;display:flex;gap:8px;align-items:center;z-index:3000}
+#q{
+  width:320px;
+  background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.28);
+  color:#fff;
+  border-radius:999px;
+  padding:8px 16px;
+  outline:none;
+}
+#q::placeholder{color:rgba(255,255,255,.72)}
+#q:focus{background:rgba(255,255,255,.22);border-color:var(--accent)}
+.suggestions{
+  position:absolute;
+  top:calc(100% + 6px);
+  left:0;
+  width:100%;
+  min-width:320px;
+  background:var(--card);
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:16px;
+  box-shadow:0 14px 34px rgba(0,0,0,.32);
+  z-index:9999;
+  max-height:320px;
+  overflow-y:auto;
+  display:none;
+}
+.sug-item{
+  padding:10px 14px;
+  font-size:13px;
+  cursor:pointer;
+  border-bottom:1px solid var(--line);
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  line-height:1.4;
+}
+.sug-item:last-child{border-bottom:0}
+.sug-item:hover{background:var(--subcard);color:var(--teal)}
+.sug-sub{display:block;font-size:11.5px;color:var(--muted)}
+.sug-status{padding:10px 14px;font-size:12px;color:var(--muted);text-align:center}
+
+input,button{
+  font:inherit;
+  color:var(--text);
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:8px 15px;
+  transition:all .18s ease;
+}
+button{cursor:pointer}
+button:hover{border-color:var(--teal)}
+.header-btn{
+  background:rgba(255,255,255,.12);
+  border-color:rgba(255,255,255,.25);
+  color:#fff;
+}
+.header-btn:hover{background:rgba(255,255,255,.22)}
+.primary{
+  background:var(--teal);
+  border-color:var(--teal);
+  color:#fff;
+  font-weight:500;
+}
+.dark .primary{color:#06181a;font-weight:600}
+.primary:hover{background:var(--teal-hover)}
+.accent-btn{
+  background:var(--accent);
+  border-color:var(--accent);
+  color:#111;
+  font-weight:600;
+}
+
+/* Flexible Resizable Split Layout */
+main{
+  display:flex;
+  flex-direction:row;
+  align-items:stretch;
+  width:100%;
+  height:calc(100vh - 82px);
+  padding:4px 16px 14px;
+  gap:0;
+  overflow:hidden;
+  position:relative;
+  z-index:1;
+}
+.map-col{
+  flex:0 0 54%;
+  min-width:260px;
+  max-width:80%;
+  height:100%;
+  position:relative;
+}
+#map{
+  width:100%;
+  height:100%;
+  border-radius:20px;
+  border:1px solid var(--line);
+  box-shadow:var(--shadow);
+  overflow:hidden;
+}
+.resizer{
+  flex:0 0 10px;
+  width:10px;
+  cursor:col-resize;
+  background:transparent;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  z-index:20;
+  transition:background .15s;
+}
+.resizer::after{
+  content:"";
+  width:3px;
+  height:46px;
+  border-radius:99px;
+  background:var(--line);
+}
+.resizer:hover,.resizer.dragging{
+  background:rgba(40,181,181,.22);
+  border-radius:6px;
+}
+.resizer:hover::after,.resizer.dragging::after{
+  background:var(--teal);
+}
+.right-col{
+  flex:1 1 0%;
+  min-width:280px;
+  height:100%;
+  overflow-y:auto;
+  overflow-x:hidden;
+  padding:0 4px 20px 6px;
+}
+
+/* Quick Haor Chips floating on top-right of map */
+.haor-chips{
+  position:absolute;
+  top:12px;
+  right:12px;
+  z-index:12;
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+  justify-content:flex-end;
+  max-width:58%;
+  pointer-events:none;
+}
+.chip{
+  pointer-events:auto;
+  font-size:11.5px;
+  padding:4px 10px;
+  border-radius:999px;
+  background:var(--card);
+  border:1px solid var(--line);
+  color:var(--muted);
+  box-shadow:0 2px 8px rgba(0,0,0,.2);
+}
+.chip:hover,.chip.active{
+  background:var(--teal);
+  color:#fff;
+  border-color:var(--teal);
+}
+.dark .chip:hover,.dark .chip.active{color:#06181a;font-weight:600}
+
+/* Bulletproof Compact Google Maps Bottom Floating Card */
+#gmapMini{
+  position:absolute;
+  bottom:18px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:999;
+  background:#112224;
+  color:#e6f4f4;
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:12px;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+  padding:8px 30px 8px 8px;
+  display:none;
+  flex-direction:row;
+  align-items:center;
+  gap:10px;
+  width:370px;
+  max-width:calc(100% - 24px);
+  height:76px;
+  overflow:hidden;
+}
+#gmapMini.show{display:flex}
+#gmapMini .gmap-sv-wrap{
+  position:relative;
+  width:78px;
+  height:58px;
+  flex:0 0 78px;
+  border-radius:8px;
+  overflow:hidden;
+  background:#1b3235;
+  cursor:pointer;
+}
+#gmapMini .gmap-sv-wrap img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+#gmapMini .gmap-sv-badge{
+  position:absolute;
+  left:4px;
+  bottom:4px;
+  font-size:9px;
+  font-weight:600;
+  color:#fff;
+  background:rgba(0,0,0,.7);
+  padding:1px 4px;
+  border-radius:4px;
+}
+#gmapMini .gmap-mini-info{
+  flex:1 1 auto;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:2px;
+  line-height:1.25;
+}
+#gmapMini .gmap-mini-info b{
+  font-size:13px;
+  color:#fff;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#gmapMini .gmap-mini-info small{
+  font-size:11px;
+  color:#94a3b8;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#gmapMini .gmap-mini-info a{
+  font-size:11px;
+  color:#2dd4bf;
+  text-decoration:none;
+  white-space:nowrap;
+}
+#gmapMini .gmap-mini-actions{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+#gmapMini .gmap-circle-btn{
+  width:32px;
+  height:32px;
+  flex:0 0 32px;
+  padding:0;
+  border-radius:50%;
+  border:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  font-size:14px;
+}
+#gmapMini .gmap-circle-btn.dir{background:#14b8a6;color:#042f2e}
+#gmapMini .gmap-circle-btn.share{background:rgba(20,184,166,.2);color:#2dd4bf}
+#gmapMini .gmap-mini-close{
+  position:absolute;
+  top:6px;
+  right:8px;
+  border:0;
+  background:none;
+  color:#94a3b8;
+  font-size:16px;
+  cursor:pointer;
+  line-height:1;
+  padding:0;
+}
+
+/* Cards */
+.card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:20px;
+  padding:16px 20px;
+  margin-bottom:14px;
+  box-shadow:var(--shadow);
+}
+.card h3{margin:0 0 12px;font-size:17px;display:flex;align-items:center;gap:8px}
+.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.now{display:flex;align-items:center;gap:14px}
+#icon{font-size:48px}
+#temp{font-size:48px;font-weight:300}
+.muted{color:var(--muted);font-size:13px;line-height:1.55}
+.right{text-align:right}
+.right b{display:block;font-size:20px;font-weight:500}
+.tabs{display:flex;gap:4px;margin:10px 0 8px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:7px 12px;color:var(--muted)}
+.tabs button.on{border-bottom-color:var(--accent);color:var(--text);font-weight:600}
+.chartbox{height:150px}
+#days{display:grid;grid-template-columns:repeat(8,minmax(54px,1fr));gap:4px;overflow-x:auto;margin-top:10px;text-align:center}
+.day{padding:8px 2px;border-radius:14px;font-size:12.5px}
+.day:first-child{background:var(--subcard)}
+.day span{display:block;font-size:24px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}
+label{font-size:13px;color:var(--muted);display:grid;gap:4px}
+.dark input[type=date]{color-scheme:dark}
+.result{margin-top:14px;line-height:1.6}
+.big{font-size:36px;font-weight:400}
+.bar{height:9px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .6s}
+
+/* Model Running Status Box & Sliding Blue Progress Bar */
+.run-status-box{
+  margin-top:10px;
+  padding:12px 16px;
+  background:var(--subcard);
+  border:1px solid var(--line);
+  border-left:4px solid #0ea5e9;
+  border-radius:10px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:13.5px;
+  font-weight:500;
+  color:var(--text);
+}
+.run-progress{
+  margin-top:8px;
+  height:5px;
+  width:100%;
+  background:var(--line);
+  border-radius:999px;
+  overflow:hidden;
+  position:relative;
+}
+.run-progress i{
+  position:absolute;
+  top:0;
+  left:-35%;
+  height:100%;
+  width:35%;
+  background:linear-gradient(90deg, #0284c7, #38bdf8, #0284c7);
+  border-radius:999px;
+  animation:haorSlide 1.3s ease-in-out infinite;
+}
+@keyframes haorSlide{
+  0%{left:-35%}
+  100%{left:100%}
+}
+button[data-device]:disabled{opacity:.55;cursor:not-allowed}
+
+/* PNet++ Summary Metric Cards */
+.metrics-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.metric-box{background:var(--subcard);border:1px solid var(--line);border-radius:14px;padding:12px 14px;border-top:3px solid var(--teal)}
+.metric-box.flood{border-top-color:#f59e0b}
+.metric-box.conf{border-top-color:#10b981}
+.metric-val{font-size:22px;font-weight:700;color:var(--text)}
+.metric-lbl{font-size:11px;font-weight:600;letter-spacing:.5px;color:var(--muted);text-transform:uppercase;margin-top:3px}
+
+/* Water Extent Map Toggle & Preview */
+.map-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.map-toggle button{border-radius:12px;font-size:13px;font-weight:500;padding:8px}
+.map-toggle button.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.dark .map-toggle button.active{color:#06181a;font-weight:600}
+.extent-preview{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#000}
+.extent-preview img{display:block;width:100%;max-height:320px;object-fit:cover}
+.legend-row{display:flex;justify-content:center;gap:18px;font-size:12px;color:var(--muted);margin:8px 0 14px}
+.legend-dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:middle}
+
+/* 7-Model Comparison Table */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;margin-top:8px}
+table.model-table{width:100%;border-collapse:collapse;font-size:13px;text-align:right}
+table.model-table th{background:var(--subcard);color:var(--muted);font-size:11px;font-weight:600;text-transform:uppercase;padding:10px;border-bottom:1px solid var(--line)}
+table.model-table th:first-child,table.model-table td:first-child{text-align:left}
+table.model-table td{padding:10px;border-bottom:1px solid var(--line)}
+table.model-table tr:last-child td{border-bottom:0}
+table.model-table tr.pnet-row{background:var(--highlight);font-weight:700}
+table.model-table tr.pnet-row td:first-child{border-left:3px solid var(--highlight-border)}
+
+.info-box{background:var(--subcard);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px;font-size:12px;color:var(--muted)}
+.grid-link-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:11px 16px;border-radius:12px;background:var(--subcard);border:1px solid var(--teal);color:var(--teal);font-weight:600;font-size:14px}
+.grid-link-btn:hover{background:var(--teal);color:#fff}
+.dark .grid-link-btn:hover{color:#06181a}
+
+/* Stack vertically only on narrow screens / mobile */
+@media(max-width:860px){
+  main{flex-direction:column;height:auto;overflow:visible}
+  .map-col{flex:none;width:100%;max-width:100%;height:420px}
+  .resizer{display:none}
+  .right-col{flex:none;width:100%;height:auto;overflow:visible;padding:12px 0}
+  #q{width:190px}
+}
+</style>
+</head>
+<body>
+<div class="header-wrap">
+  <header>
+    <div class="brand">🌊 <div>HaorCast<small data-t="sub"></small></div></div>
+    <form id="search" class="search-box" autocomplete="off">
+      <input id="q" autocomplete="off">
+      <button class="accent-btn" type="submit" data-t="find"></button>
+      <div id="suggestions" class="suggestions"></div>
+    </form>
+    <button id="lang" class="header-btn"></button>
+    <button id="theme" class="header-btn"></button>
+  </header>
+  <div class="wave-divider"></div>
+</div>
+
+<main>
+  <!-- Left Map Column -->
+  <div class="map-col">
+    <div id="map"></div>
+    <div class="haor-chips" id="haorChips"></div>
+
+    <!-- Compact Google Maps Bottom Floating Card -->
+    <div id="gmapMini">
+     
+      <div class="gmap-mini-info">
+        <b id="gmapMiniTitle">Select a place</b>
+        <small id="gmapMiniSub"></small>
+        <a id="gmapMiniCoords" href="#" target="_blank" rel="noopener"></a>
+      </div>
+      <div class="gmap-mini-actions">
+        <button type="button" class="gmap-circle-btn dir" id="miniDirBtn" title="Directions">↪</button>
+        <button type="button" class="gmap-circle-btn share" id="miniShareBtn" title="Share">🔗</button>
+      </div>
+      <button type="button" class="gmap-mini-close" id="gmapMiniClose" title="Close">×</button>
+    </div>
+  </div>
+
+  <!-- Draggable Split Handle -->
+  <div class="resizer" id="dragResizer" title="Drag left or right to resize"></div>
+
+  <!-- Right Scrollable Data Column -->
+  <div class="right-col">
+    <!-- Weather Card -->
+    <section class="card">
+      <div id="place" style="font-weight:500;margin-bottom:8px"></div>
+      <div class="top">
+        <div class="now">
+          <span id="icon">⛅</span><span id="temp">--</span>
+          <div class="muted" id="meta"></div>
+        </div>
+        <div class="right"><b data-t="weather"></b><div class="muted" id="when"></div></div>
+      </div>
+      <div class="tabs">
+        <button class="on" data-k="temperature_2m" data-t="temp"></button>
+        <button data-k="precipitation_probability" data-t="rainTab"></button>
+        <button data-k="wind_speed_10m" data-t="wind"></button>
+      </div>
+      <div class="chartbox"><canvas id="chart"></canvas></div>
+      <div id="days"></div>
+    </section>
+
+    <!-- Satellite Models Card (Step 1) -->
+    <section class="card">
+      <h3 data-t="models"></h3>
+      <div class="row">
+        <label><span data-t="start"></span><input type="date" id="start"></label>
+        <label><span data-t="end"></span><input type="date" id="end"></label>
+      </div>
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin:8px 0">
+        <input type="checkbox" id="agree" style="margin-top:3px">
+        <span data-t="agree"></span>
+      </label>
+      <div class="row">
+        <button class="primary" data-device="gpu" data-t="gpu"></button>
+        <button class="primary" data-device="cpu" data-t="cpu"></button>
+      </div>
+      <div class="muted" data-t="where"></div>
+      <div class="muted" data-t="area"></div>
+      <div class="result" id="models" aria-live="polite"></div>
+    </section>
+
+    <!-- Flood Risk Card (Step 2) -->
+    <section class="card">
+      <h3 data-t="flood"></h3>
+      <div class="row">
+        <button class="primary" id="analyse" data-t="run"></button>
+      </div>
+      <div class="result" id="risk" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
+<script src="infer.js"></script>
+<script>
+const GOOGLE_MAPS_API_KEY = "AIzaSyBFlMAleix49p71pjrxMN59mAilfObmRnw";
+
+const $ = id => document.getElementById(id);
+const local = d => d.toLocaleDateString('en-CA');
+const read = k => {try{return localStorage.getItem(k)}catch{return null}};
+const save = (k,v) => {try{localStorage.setItem(k,v)}catch{}};
+
+const HAORS = [
+  {bn:'টাঙ্গুয়ার হাওর, সুনামগঞ্জ', en:'Tanguar Haor, Sunamganj', lat:25.1485, lon:91.0725},
+  {bn:'হাকালুকি হাওর, মৌলভীবাজার', en:'Hakaluki Haor, Moulvibazar', lat:24.6780, lon:92.0350},
+  {bn:'শনির হাওর, সুনামগঞ্জ', en:'Shanir Haor, Sunamganj', lat:25.0350, lon:91.1580},
+  {bn:'নিকলী হাওর, কিশোরগঞ্জ', en:'Nikli Haor, Kishoreganj', lat:24.3180, lon:90.9450},
+  {bn:'হাইল হাওর, শ্রীমঙ্গল', en:'Hail Haor, Sreemangal', lat:24.3820, lon:91.6850},
+  {bn:'মিঠামইন হাওর, কিশোরগঞ্জ', en:'Mithamain Haor, Kishoreganj', lat:24.4260, lon:91.0350},
+  {bn:'দেখার হাওর, সুনামগঞ্জ', en:'Dekhar Haor, Sunamganj', lat:24.9850, lon:91.4250}
+];
+
+const T = {
+bn:{sub:'হাওর পানি ও বন্যা বিশ্লেষণ',ph:'জায়গার নাম বা কোঅর্ডিনেট খুঁজুন...',find:'খুঁজুন',pick:'গুগল ম্যাপে ক্লিক করুন অথবা সার্চ দিন',weather:'আবহাওয়া',temp:'তাপমাত্রা',rainTab:'বৃষ্টি',wind:'বাতাস',
+  precip:'বৃষ্টির সম্ভাবনা',humid:'আর্দ্রতা',flood:'বন্যা বিশ্লেষণ',start:'শুরুর তারিখ',end:'শেষ তারিখ',run:'বিশ্লেষণ করুন',models:'স্যাটেলাইট মডেল',gpu:'⚡ GPU তে চালান',cpu:'💻 CPU তে চালান',
+  where:'মডেল চলে আপনার নিজের ডিভাইসের GPU বা CPU-তে। স্যাটেলাইট ডেটা সার্ভার থেকে আসে।',agree:'আমি রাজি যে এই ট্যাব সাতটি মডেল চালাতে আমার ডিভাইস ব্যবহার করবে। কয়েকশ MB ডাউনলোড হতে পারে।',needagree:'আগে সম্মতির বাক্সে টিক দিন।',fetching:'স্যাটেলাইট ডেটা আনা হচ্ছে...',finishing:'ফলাফল তৈরি হচ্ছে...',browsererror:'আপনার ডিভাইসে মডেল চালানো যায়নি। CPU দিয়ে চেষ্টা করুন।',first:'আগে একটা জায়গা বেছে নিন।',calc:'হিসাব হচ্ছে...',notfound:'জায়গাটা পাওয়া যায়নি',searching:'Google Maps-এ খোঁজা হচ্ছে...',
+  needgpu:'বন্যা বিশ্লেষণের আগে উপরে স্যাটেলাইট মডেল (GPU বা CPU) চালিয়ে বন্যার সীমা নির্ণয় করুন।',
+  satDetected:(pnet, hum, tmp, wind)=>`ফ্লাড থ্রেশহোল্ড অতিক্রম করেছে! PNet++: ${pnet}% | আর্দ্রতা: ${hum}%, তাপমাত্রা: ${tmp}°C, বাতাস: ${wind} km/h`,
+  period:'নির্বাচিত সময়ে',above:'নদীর প্রবাহ বন্যার সীমা পার করেছিল',below:'নদীর প্রবাহ বন্যার সীমার নিচে ছিল',peak:'সর্বোচ্চ',chance:'পরের ৩০ দিনে বন্যার সম্ভাবনা (আনুমানিক)',
+  note:n=>`একই রকম ${n}টি পুরনো বছরের ভিত্তিতে, নদীর প্রবাহ ডেটা থেকে। এটি পরীক্ষামূলক, সরকারি সতর্কতা নয়।`,
+  pnetRes:'PNet++ বিশ্লেষণ ফলাফল',riverKm:'নদী (KM²)',floodKm:'বন্যা (KM²)',conf:'কনফিডেন্স',
+  waterExt:'ওয়াটার এক্সটেন্ট ম্যাপ',waterTab:'ওয়াটার ম্যাপ',s2Tab:'সেন্টিনেল-২',permRiver:'স্থায়ী নদী',seasFlood:'মৌসুমি বন্যা',
+  compTitle:'মডেল তুলনা (সব ৭টি মডেল)',colModel:'মডেল',colRiver:'নদী',colFlood:'বন্যা',colIou:'IOU',colMs:'MS',
+  tableNote:'ক্ষেত্রফল km²-এ। IoU = PNet++-এর সাথে পানির ওভারল্যাপ মিল।',dataInfo:'ডেটা তথ্য',satWin:'স্যাটেলাইট উইন্ডো',
+  viewGrid:'↗ সম্পূর্ণ ১৪-প্যানেল তুলনামূলক গ্রিড দেখুন (নতুন পেজে)',
+  sunny:'রৌদ্রোজ্জ্বল',clear:'পরিষ্কার',partly:'আংশিক মেঘলা',cloudy:'মেঘলা',fog:'কুয়াশা',storm:'বজ্রঝড়',snow:'তুষারপাত',rain:'বৃষ্টি',
+  server:'ডেটা সার্ভার থেকে উত্তর পাওয়া যায়নি',dates:'তারিখ ঠিক করুন: শুরু < শেষ ≤ আজ, সর্বোচ্চ ১ বছর',nodata:'এই জায়গার নদীর ডেটা পাওয়া যায়নি',modelerror:'মডেল চালানো যায়নি। কারণ দেখতে VS Code টার্মিনাল দেখুন।',area:'ম্যাপের বাক্সের ভেতরের প্রায় ৪.৪ × ৪.৪ কিমি এলাকা বিশ্লেষণ হয়।',nogpu:'এই ব্রাউজারে GPU (WebGPU) পাওয়া যায়নি। Chrome বা Edge ব্যবহার করুন, অথবা CPU বেছে নিন।',other:'কিছু একটা সমস্যা হয়েছে'},
+en:{sub:'Haor water and flood analysis',ph:'Search place name or coordinates...',find:'Search',pick:'Click Google Map or search a place',weather:'Weather',temp:'Temperature',rainTab:'Precipitation',wind:'Wind',
+  precip:'Precipitation',humid:'Humidity',flood:'Flood analysis',start:'Start date',end:'End date',run:'Analyse',models:'Satellite models',gpu:'⚡ Run on GPU',cpu:'💻 Run on CPU',
+  where:"Models run on your own device's GPU or CPU. Satellite data comes from the server.",agree:'I agree to let this tab use my device to run all seven models. This may download several hundred MB.',needagree:'Tick the consent box first.',fetching:'Fetching satellite data...',finishing:'Preparing the results...',browsererror:'The models could not run on your device. Try the CPU.',first:'Choose a place first.',calc:'Calculating...',notfound:'Place not found',searching:'Searching Google Maps...',
+  needgpu:'Run the Satellite Models (GPU or CPU) above first to detect the flood threshold before running flood analysis.',
+  satDetected:(pnet, hum, tmp, wind)=>`Flood threshold exceeded! PNet++: ${pnet}% | Humidity: ${hum}%, Temp: ${tmp}°C, Wind: ${wind} km/h`,
+  period:'In the selected period',above:'river flow crossed the flood threshold',below:'river flow stayed below the flood threshold',peak:'peak',chance:'Estimated chance of flood in the next 30 days',
+  note:n=>`Based on ${n} similar past years of river flow data. Experimental, not an official warning.`,
+  pnetRes:'PNet++ Analysis Results',riverKm:'RIVER KM²',floodKm:'FLOOD KM²',conf:'CONFIDENCE',
+  waterExt:'Water Extent Map',waterTab:'Water Map',s2Tab:'Sentinel-2',permRiver:'Permanent River',seasFlood:'Seasonal Flood',
+  compTitle:'Model Comparison (All 7 Models)',colModel:'MODEL',colRiver:'RIVER',colFlood:'FLOOD',colIou:'IOU',colMs:'MS',
+  tableNote:'Areas in km². IoU = water overlap agreement with PNet++.',dataInfo:'Data Information',satWin:'Satellite Window',
+  viewGrid:'↗ View Full 14-Panel Comparison Grid',
+  sunny:'Sunny',clear:'Clear',partly:'Partly cloudy',cloudy:'Cloudy',fog:'Fog',storm:'Thunderstorm',snow:'Snow',rain:'Rain',
+  server:'No response from the data server',dates:'Check the dates: start < end ≤ today, at most 1 year',nodata:'No river data for this place',modelerror:'The models failed to run. See the VS Code terminal for the reason.',area:'The area analysed is the box on the map, about 4.4 × 4.4 km.',nogpu:'No GPU (WebGPU) in this browser. Use Chrome or Edge, or choose the CPU.',other:'Something went wrong'}
+};
+
+let lang = read('lang') || 'bn';
+const t = k => T[lang][k];
+const loc = () => lang === 'bn' ? 'bn-BD' : 'en-US';
+const num = v => Number(v).toLocaleString(loc(), {useGrouping:false, maximumFractionDigits:0});
+const num1 = v => Number(v).toLocaleString(loc(), {maximumFractionDigits:1});
+const num3 = v => Number(v).toLocaleString(loc(), {maximumFractionDigits:3});
+
+let gMap, gMarker, gBox, geocoder, sessionToken;
+let point, data, chart, placeName, risk, models, riskMsg, modelMsg, key = 'temperature_2m', modelProgressText = '';
+let extentMode = 'water', lastDevice = 'GPU', lastRunTime = '';
+
+const now = new Date();
+$('end').value = $('end').max = $('start').max = local(now);
+$('start').value = local(new Date(now - 60*864e5));
+
+const DARK_MAP_STYLE = [
+  {elementType:"geometry",stylers:[{color:"#0b1e21"}]},
+  {elementType:"labels.text.stroke",stylers:[{color:"#0b1e21"}]},
+  {elementType:"labels.text.fill",stylers:[{color:"#74999e"}]},
+  {featureType:"administrative.country",elementType:"geometry.stroke",stylers:[{color:"#22c5bd"},{weight:2.2}]},
+  {featureType:"administrative.province",elementType:"geometry.stroke",stylers:[{color:"#19484f"}]},
+  {featureType:"road",elementType:"geometry",stylers:[{color:"#143238"}]},
+  {featureType:"road",elementType:"geometry.stroke",stylers:[{color:"#0d2226"}]},
+  {featureType:"water",elementType:"geometry",stylers:[{color:"#061316"}]},
+  {featureType:"water",elementType:"labels.text.fill",stylers:[{color:"#3c6e75"}]}
+];
+
+const LIGHT_MAP_STYLE = [
+  {featureType:"administrative.country",elementType:"geometry.stroke",stylers:[{color:"#0e747a"},{weight:2.2}]},
+  {featureType:"water",elementType:"geometry",stylers:[{color:"#bde3e5"}]}
+];
+
+function extractRoadAndArea(results) {
+  if (!results || !results.length) return { title: 'Dropped pin', sub: '' };
+  const comps = results[0].address_components || [];
+  const get = (type) => comps.find(c => c.types.includes(type))?.long_name || '';
+
+  const road = get('route') || get('street_address');
+  const area = get('neighborhood') || get('sublocality_level_1') || get('sublocality');
+  const city = get('locality') || get('administrative_area_level_2');
+
+  const title = road || area || results[0].formatted_address.split(',')[0].trim();
+  const subParts = [road ? area : '', city].filter(Boolean);
+  const sub = subParts.join(', ') || results[0].formatted_address;
+  return { title, sub };
+}
+
+function parseCoordinates(input) {
+  const text = input.trim();
+  const decMatch = text.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (decMatch) {
+    const lat = parseFloat(decMatch[1]);
+    const lng = parseFloat(decMatch[2]);
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+  }
+  const dmsRegex = /(\d+)[°\s]+(\d+)['′\s]+(\d+(?:\.\d+)?)["″]?\s*([NSEW])/gi;
+  const parts = [...text.matchAll(dmsRegex)];
+  if (parts.length === 2) {
+    const toDec = m => {
+      let val = parseFloat(m[1]) + parseFloat(m[2]) / 60 + parseFloat(m[3]) / 3600;
+      const dir = m[4].toUpperCase();
+      if (dir === 'S' || dir === 'W') val = -val;
+      return val;
+    };
+    return { lat: toDec(parts[0]), lng: toDec(parts[1]) };
+  }
+  return null;
+}
+
+function updateMiniCard(lat, lng, titleText, subText) {
+  const dec = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  $('gmapMiniTitle').textContent = titleText || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  $('gmapMiniSub').textContent = subText || '';
+  const coordLink = $('gmapMiniCoords');
+  coordLink.textContent = dec;
+  coordLink.href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+
+  $('miniDirBtn').onclick = () => window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
+  $('miniShareBtn').onclick = () => {
+    const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+    navigator.clipboard?.writeText(url);
+    alert('Google Maps link copied!');
+  };
+
+  $('gmapMini').classList.add('show');
+}
+
+$('gmapMiniClose').onclick = () => $('gmapMini').classList.remove('show');
+
+function loadGoogleMaps(){
+  const script = document.createElement('script');
+  script.src = `https://maps.googleapis.com/maps/api/js?key=${GOOGLE_MAPS_API_KEY}&libraries=places,geometry&callback=initGoogleMap`;
+  script.async = true;
+  script.defer = true;
+  document.head.appendChild(script);
+}
+
+window.initGoogleMap = function(){
+  const isDark = document.body.classList.contains('dark');
+  gMap = new google.maps.Map($('map'), {
+    center: {lat: 23.85, lng: 90.35},
+    zoom: 7,
+    styles: isDark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE,
+    mapTypeControl: true,
+    mapTypeControlOptions: {position: google.maps.ControlPosition.TOP_LEFT},
+    streetViewControl: false,
+    fullscreenControl: true,
+    draggableCursor: 'grab',
+    draggingCursor: 'grabbing'
+  });
+
+  geocoder = new google.maps.Geocoder();
+  sessionToken = new google.maps.places.AutocompleteSessionToken();
+
+  HAORS.forEach(h => {
+    const hm = new google.maps.Marker({
+      position: {lat: h.lat, lng: h.lon},
+      map: gMap,
+      title: lang === 'bn' ? h.bn : h.en,
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 6,
+        fillColor: '#f5b301',
+        fillOpacity: 1,
+        strokeColor: '#ffffff',
+        strokeWeight: 1.5
+      }
+    });
+    hm.addListener('click', () => {
+      gMap.panTo({lat: h.lat, lng: h.lon});
+      gMap.setZoom(12);
+      const label = lang === 'bn' ? h.bn : h.en;
+      select(h.lat, h.lon, label);
+      updateMiniCard(h.lat, h.lon, label.split(',')[0], label.split(',').slice(1).join(',').trim());
+    });
+  });
+
+  gMap.addListener('click', (e) => {
+    const lat = e.latLng.lat();
+    const lng = e.latLng.lng();
+    if (geocoder) {
+      geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+        if (status === 'OK' && results[0]) {
+          const { title, sub } = extractRoadAndArea(results);
+          select(lat, lng, `${title}${sub ? ', ' + sub : ''}`);
+          updateMiniCard(lat, lng, title, sub);
+        } else {
+          const coordText = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+          select(lat, lng, coordText);
+          updateMiniCard(lat, lng, coordText, 'No road found here');
+        }
+      });
+    } else {
+      const coordText = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+      select(lat, lng, coordText);
+      updateMiniCard(lat, lng, coordText, '');
+    }
+  });
+};
+
+function renderHaorChips(){
+  $('haorChips').innerHTML = HAORS.map((h, idx) =>
+    `<button type="button" class="chip" data-h="${idx}">${lang === 'bn' ? h.bn : h.en}</button>`
+  ).join('');
+  document.querySelectorAll('.chip').forEach(btn => {
+    btn.onclick = () => {
+      const h = HAORS[btn.dataset.h];
+      if(gMap){ gMap.panTo({lat: h.lat, lng: h.lon}); gMap.setZoom(12); }
+      const label = lang === 'bn' ? h.bn : h.en;
+      select(h.lat, h.lon, label);
+      updateMiniCard(h.lat, h.lon, label.split(',')[0], label.split(',').slice(1).join(',').trim());
+    };
+  });
+}
+
+function setTheme(dark){
+  document.body.classList.toggle('dark', dark);
+  $('theme').textContent = dark ? '☀️ Light' : '🌙 Dark';
+  save('theme', dark ? 'dark' : 'light');
+  if(gMap) gMap.setOptions({styles: dark ? DARK_MAP_STYLE : LIGHT_MAP_STYLE});
+  draw();
+}
+
+function sky(code, day = 1){
+  if(code === 0) return [day ? '☀️' : '🌙', t(day ? 'sunny' : 'clear')];
+  if(code <= 2) return [day ? '⛅' : '☁️', t('partly')];
+  if(code === 3) return ['☁️', t('cloudy')];
+  if(code <= 48) return ['🌫️', t('fog')];
+  if(code >= 95) return ['⛈️', t('storm')];
+  if(code >= 71 && code <= 77) return ['🌨️', t('snow')];
+  return ['🌧️', t('rain')];
+}
+
+const valueLabels = {id:'vals', afterDatasetsDraw(c){
+  const ctx = c.ctx; ctx.save();
+  ctx.fillStyle = getComputedStyle(document.body).color; ctx.textAlign = 'center'; ctx.font = '12px sans-serif';
+  c.getDatasetMeta(0).data.forEach((p,i) => { if(i % 3 === 1) ctx.fillText(num(c.data.datasets[0].data[i]), p.x, p.y - 9); });
+  ctx.restore();
+}};
+
+function draw(){
+  if(!data) return;
+  const i = Math.max(0, data.hourly.time.findIndex(t => t.slice(0,13) >= data.current.time.slice(0,13)));
+  const css = getComputedStyle(document.body);
+  const color = key === 'temperature_2m' ? css.getPropertyValue('--accent').trim() : css.getPropertyValue('--teal').trim();
+  chart?.destroy();
+  chart = new Chart($('chart'), {type:'line', plugins:[valueLabels],
+    data:{labels:data.hourly.time.slice(i, i+24).map(t => new Date(t).toLocaleTimeString(loc(),{hour:'numeric'})),
+      datasets:[{data:data.hourly[key].slice(i, i+24), borderColor:color, backgroundColor:color+'33', fill:true, pointRadius:0, tension:.35}]},
+    options:{maintainAspectRatio:false, layout:{padding:{top:20}}, plugins:{legend:{display:false}},
+      scales:{y:{display:false, grace:'10%'}, x:{grid:{display:false}, ticks:{color:css.getPropertyValue('--muted').trim(), maxTicksLimit:8}}}}});
+}
+
+async function api(url, options){
+  const r = await fetch(url, options).catch(() => { throw new Error('server'); });
+  const body = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(body.detail);
+  return body;
+}
+const code = e => T.en[e.message] ? e.message : 'other';
+
+function showWeather(){
+  if(!data) return;
+  const c = data.current, d = data.daily, [icon, label] = sky(c.weather_code, c.is_day);
+  const rain = data.hourly.precipitation_probability[data.hourly.time.findIndex(x => x.slice(0,13) === c.time.slice(0,13))];
+  $('icon').textContent = icon;
+  $('temp').textContent = num(c.temperature_2m) + '°C';
+  $('meta').innerHTML = `${t('precip')}: ${rain == null ? '--' : num(rain)}%<br>${t('humid')}: ${num(c.relative_humidity_2m)}%<br>${t('wind')}: ${num(c.wind_speed_10m)} km/h`;
+  $('when').innerHTML = new Date(c.time).toLocaleString(loc(),{weekday:'long',hour:'numeric',minute:'2-digit'}) + '<br>' + label;
+  $('days').innerHTML = d.time.map((x,i) =>
+    `<div class="day">${new Date(x+'T00:00').toLocaleDateString(loc(),{weekday:'short'})}<span>${sky(d.weather_code[i])[0]}</span><b>${num(d.temperature_2m_max[i])}°</b> <small class="muted">${num(d.temperature_2m_min[i])}°</small></div>`).join('');
+  draw();
+}
+
+window.openGridPage = function(){
+  if(!models || !models.image) return;
+  const win = window.open('', '_blank');
+  if(!win) return alert('Please allow pop-ups to view the full grid image.');
+  win.document.write(`<!doctype html><html><head><title>HaorCast — 14-Panel Comparison Grid</title><style>body{margin:0;background:#0b1719;color:#e4f1f2;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}.topbar{width:100%;padding:12px 24px;background:#081c1f;display:flex;justify-content:space-between;align-items:center;box-sizing:border-box;border-bottom:1px solid #213d42}.btn{background:#28b5b5;color:#06181a;text-decoration:none;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px}.img-wrap{padding:20px;max-width:100%;text-align:center}img{max-width:100%;height:auto;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.6)}</style></head><body><div class="topbar"><div><strong>🌊 HaorCast</strong> · ${placeName || ''} (${$('start').value} → ${$('end').value})</div><a class="btn" href="${models.image}" download="haorcast_14panel_grid.jpg">⬇ Download Grid</a></div><div class="img-wrap"><img src="${models.image}" alt="14-Panel Comparison Grid"></div></body></html>`);
+  win.document.close();
+};
+
+window.setExtentTab = function(mode){ extentMode = mode; render(); };
+
+function render(){
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
+  $('q').placeholder = t('ph');
+  $('lang').textContent = lang === 'bn' ? 'English' : 'বাংলা';
+  $('place').textContent = '📍 ' + (placeName || t('pick'));
+  renderHaorChips();
+  showWeather();
+
+  const r = risk;
+  $('risk').innerHTML = !r ? (riskMsg ? t(riskMsg) : '') : `
+    ${r.sat_crossed ? `<div style="padding:10px 12px;border-radius:10px;background:var(--highlight);border-left:3px solid var(--highlight-border);margin-bottom:10px;font-weight:600;font-size:13px">⚠️ ${t('satDetected')(num1(r.pnet_flood_percent), num(r.humidity), num1(r.temp), num1(r.wind_speed))}</div>` : ''}
+    <div>${t('period')}: <b>${t(r.period_flood ? 'above' : 'below')}</b> (${t('peak')} ${num(r.period_peak_percent)}%)</div>
+    <div class="muted" style="margin:4px 0">🛰️ PNet++ Flood: <b>${num1(r.pnet_flood_percent)}%</b> &nbsp;|&nbsp; 🌤️ Temp: <b>${num1(r.temp)}°C</b>, Humidity: <b>${num(r.humidity)}%</b>, Wind: <b>${num1(r.wind_speed)} km/h</b></div>
+    <div style="margin-top:6px">${t('chance')}</div><div class="big">${num(r.next_chance)}%</div>
+    <div class="bar"><i style="width:${r.next_chance}%"></i></div>
+    <div class="muted">${t('note')(num(r.similar_years))}</div>`;
+
+  const m = models;
+  if(!m){
+    const activeMsgs = ['fetching', 'finishing', 'running'];
+    if(modelMsg && activeMsgs.includes(modelMsg)){
+      const label = modelMsg === 'running' ? modelProgressText : t(modelMsg);
+      $('models').innerHTML = `<div class="run-status-box"><span>🚀</span><span>${label}</span></div><div class="run-progress"><i></i></div>`;
+    }else{
+      $('models').innerHTML = modelMsg ? t(modelMsg) : '';
+    }
+    return;
+  }
+
+  const previewImg = extentMode === 'water' ? m.water_map : m.sentinel_map;
+  $('models').innerHTML = `
+    <div style="font-weight:600;margin-top:6px">📊 ${t('pnetRes')}</div>
+    <div class="metrics-grid">
+      <div class="metric-box"><div class="metric-val">${num3(m.river_km2)}</div><div class="metric-lbl">${t('riverKm')}</div></div>
+      <div class="metric-box flood"><div class="metric-val">${num3(m.flood_km2)}</div><div class="metric-lbl">${t('floodKm')}</div></div>
+      <div class="metric-box conf"><div class="metric-val">${num1(m.confidence)}%</div><div class="metric-lbl">${t('conf')}</div></div>
+    </div>
+    <div style="font-weight:600;margin-top:14px">🗺️ ${t('waterExt')}</div>
+    <div class="map-toggle">
+      <button type="button" class="${extentMode === 'water' ? 'active' : ''}" onclick="setExtentTab('water')">▦ ${t('waterTab')}</button>
+      <button type="button" class="${extentMode === 'sentinel' ? 'active' : ''}" onclick="setExtentTab('sentinel')">🛰️ ${t('s2Tab')}</button>
+    </div>
+    ${previewImg ? `<div class="extent-preview"><img src="${previewImg}" alt="Water Extent"></div>` : ''}
+    <div class="legend-row">
+      <span><i class="legend-dot" style="background:#1969d2"></i>${t('permRiver')}</span>
+      <span><i class="legend-dot" style="background:#f0c823"></i>${t('seasFlood')}</span>
+    </div>
+    <div style="font-weight:600;margin-top:14px">📚 ${t('compTitle')}</div>
+    <div class="table-wrap">
+      <table class="model-table">
+        <thead><tr><th>${t('colModel')}</th><th>${t('colRiver')}</th><th>${t('colFlood')}</th><th>${t('colIou')}</th><th>${t('colMs')}</th></tr></thead>
+        <tbody>${m.models.map(x => `<tr class="${x.is_pnet ? 'pnet-row' : ''}"><td>${x.name}</td><td>${num3(x.river_km2)}</td><td>${num3(x.flood_km2)}</td><td>${num1(x.iou)}%</td><td>${num1(x.ms)}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <div class="muted" style="font-size:11.5px;margin-top:6px">ℹ️ ${t('tableNote')}</div>
+    <div class="info-box"><div style="font-weight:600;color:var(--text);margin-bottom:4px">🕒 ${t('dataInfo')}</div><div>🛰️ <b>${t('satWin')}:</b> ${$('start').value} → ${$('end').value} · Processed ${lastRunTime} · Inference on ${lastDevice}</div></div>
+    ${m.image ? `<button type="button" class="grid-link-btn" onclick="openGridPage()">${t('viewGrid')}</button>` : ''}
+  `;
+}
+
+async function select(lat, lon, name){
+  const mine = point = {lat, lon};
+  if(gMap){
+    if(gMarker) gMarker.setMap(null);
+    gMarker = new google.maps.Marker({
+      position: {lat, lng: lon},
+      map: gMap,
+      animation: google.maps.Animation.DROP
+    });
+    const half = 128 * 156543.03392 * Math.cos(lat * Math.PI / 180) / 8192;
+    const center = new google.maps.LatLng(lat, lon);
+    const north = google.maps.geometry.spherical.computeOffset(center, half, 0).lat();
+    const south = google.maps.geometry.spherical.computeOffset(center, half, 180).lat();
+    const east  = google.maps.geometry.spherical.computeOffset(center, half, 90).lng();
+    const west  = google.maps.geometry.spherical.computeOffset(center, half, 270).lng();
+    if(gBox) gBox.setMap(null);
+    gBox = new google.maps.Rectangle({
+      map: gMap,
+      bounds: {north, south, east, west},
+      strokeColor: '#22c5bd',
+      strokeOpacity: 0.95,
+      strokeWeight: 2,
+      fillColor: '#22c5bd',
+      fillOpacity: 0.14
+    });
+  }
+  placeName = name || lat.toFixed(4) + ', ' + lon.toFixed(4);
+  data = risk = models = riskMsg = modelMsg = null;
+  chart?.destroy(); $('days').innerHTML = $('when').innerHTML = ''; $('temp').textContent = '--'; $('meta').textContent = '';
+  render();
+  try{
+    const w = await api(`/api/weather?lat=${lat}&lon=${lon}`);
+    if(mine !== point) return;
+    data = w; showWeather();
+  }catch(e){ if(mine === point) $('meta').textContent = t(code(e)); }
+}
+
+async function runFloodAnalysis(){
+  if(!point){ riskMsg = 'first'; return render(); }
+  if(!models){ riskMsg = 'needgpu'; return render(); }
+  const mine = point;
+  risk = null; riskMsg = 'calc'; render();
+  const pnetFloodPct = Number(models.flood_percent || 0);
+  const cur = (data && data.current) ? data.current : {};
+  const humidity = cur.relative_humidity_2m != null ? Number(cur.relative_humidity_2m) : 75;
+  const temp = cur.temperature_2m != null ? Number(cur.temperature_2m) : 26;
+  const windSpeed = cur.wind_speed_10m != null ? Number(cur.wind_speed_10m) : 8;
+  try{
+    const params = new URLSearchParams({
+      lat: mine.lat, lon: mine.lon,
+      start: $('start').value, end: $('end').value,
+      pnet_flood_pct: pnetFloodPct.toFixed(2),
+      humidity: humidity.toFixed(1), temp: temp.toFixed(1), wind_speed: windSpeed.toFixed(1)
+    });
+    const r = await api(`/api/flood-risk?${params.toString()}`);
+    if(mine !== point) return;
+    risk = r;
+  }catch(e){ if(mine !== point) return; riskMsg = code(e); }
+  render();
+}
+
+$('analyse').onclick = runFloodAnalysis;
+
+let busy = false;
+document.querySelectorAll('[data-device]').forEach(b => b.onclick = async () => {
+  if(busy) return;
+  const setBtns = state => document.querySelectorAll('[data-device]').forEach(btn => btn.disabled = state);
+  const stop = msg => { models = null; modelMsg = msg; render(); };
+  if(!point) return stop('first');
+  if(!$('agree').checked) return stop('needagree');
+  const device = b.dataset.device, mine = point;
+  busy = true; setBtns(true);
+  try{
+    if(device === 'gpu' && !(navigator.gpu && await navigator.gpu.requestAdapter())) return stop('nogpu');
+    stop('fetching');
+    const prepared = await api(`/api/prepare?lat=${mine.lat}&lon=${mine.lon}&start=${$('start').value}&end=${$('end').value}`);
+    if(mine !== point) return;
+    const outputs = await runInBrowser(prepared, device, (i, n, name) => {
+      if(mine === point){
+        modelProgressText = `${num(i)}/${num(n)} · ${name} (${device.toUpperCase()})`;
+        modelMsg = 'running';
+        render();
+      }
+    });
+    if(mine !== point) return;
+    stop('finishing');
+    const r = await api(`/api/finish/${prepared.job}`, {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:outputs});
+    if(mine !== point) return;
+    lastDevice = device === 'gpu' ? 'GPU (WebGPU)' : 'CPU (WASM)';
+    lastRunTime = new Date().toLocaleTimeString();
+    models = r; extentMode = 'water'; render();
+    await runFloodAnalysis();
+  }catch(e){
+    console.error(e);
+    if(mine === point) stop(e.message in T.en ? e.message : 'browsererror');
+  }finally{
+    busy = false; setBtns(false);
+  }
+});
+
+document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+  document.querySelector('.tabs .on').classList.remove('on'); b.classList.add('on'); key = b.dataset.k; draw();
+});
+
+// Google Places API (New) Autocomplete Suggestions
+let searchTimer;
+const sugBox = $('suggestions');
+
+async function fetchGoogleSuggestions(query){
+  const q = query.trim();
+  if(q.length < 2 || parseCoordinates(q)){ sugBox.style.display = 'none'; return; }
+  if(!window.google || !google.maps || !google.maps.places) return;
+  sugBox.innerHTML = `<div class="sug-status">${t('searching')}</div>`;
+  sugBox.style.display = 'block';
+  try{
+    const {suggestions} = await google.maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+      input: q, includedRegionCodes: ['bd'], language: lang, sessionToken
+    });
+    if($('q').value.trim() !== q) return;
+    if(!suggestions || !suggestions.length){
+      sugBox.innerHTML = `<div class="sug-status">${t('notfound')}</div>`;
+      return;
+    }
+    sugBox.innerHTML = suggestions.map((s, idx) => {
+      const pred = s.placePrediction;
+      const mainText = pred.mainText ? pred.mainText.text : pred.text.text;
+      const subText = pred.secondaryText ? pred.secondaryText.text : '';
+      return `<div class="sug-item" data-idx="${idx}">📍 <div><strong>${mainText}</strong>${subText ? `<span class="sug-sub">${subText}</span>` : ''}</div></div>`;
+    }).join('');
+    sugBox.querySelectorAll('.sug-item').forEach(el => {
+      el.onmousedown = async (e) => {
+        e.preventDefault();
+        const place = suggestions[el.dataset.idx].placePrediction.toPlace();
+        await place.fetchFields({fields: ['displayName', 'formattedAddress', 'location']});
+        sessionToken = new google.maps.places.AutocompleteSessionToken();
+        const label = place.formattedAddress || place.displayName;
+        $('q').value = place.displayName || label;
+        sugBox.style.display = 'none';
+        if(place.location){
+          const lat = place.location.lat(), lng = place.location.lng();
+          gMap.panTo({lat, lng}); gMap.setZoom(14);
+          select(lat, lng, label);
+          updateMiniCard(lat, lng, place.displayName || label.split(',')[0], label);
+        }
+      };
+    });
+  }catch(err){
+    console.error('Google Places error:', err);
+    sugBox.innerHTML = `<div class="sug-status">${t('notfound')}</div>`;
+  }
+}
+
+$('q').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const val = $('q').value;
+  if(val.trim().length < 2){ sugBox.style.display = 'none'; return; }
+  searchTimer = setTimeout(() => fetchGoogleSuggestions(val), 250);
+});
+$('q').addEventListener('focus', () => {
+  if($('q').value.trim().length >= 2) fetchGoogleSuggestions($('q').value);
+});
+document.addEventListener('click', e => {
+  if(!e.target.closest('#search')) sugBox.style.display = 'none';
+});
+
+// Unified Search Submit (Supports Decimal, DMS Coordinates, and Place Names)
+$('search').onsubmit = e => {
+  e.preventDefault();
+  sugBox.style.display = 'none';
+  const q = $('q').value.trim();
+  if(!q || !gMap) return;
+
+  const coords = parseCoordinates(q);
+  if(coords){
+    gMap.panTo(coords);
+    gMap.setZoom(16);
+    if(geocoder){
+      geocoder.geocode({ location: coords }, (results, status) => {
+        if(status === 'OK' && results[0]){
+          const { title, sub } = extractRoadAndArea(results);
+          select(coords.lat, coords.lng, `${title}${sub ? ', ' + sub : ''}`);
+          updateMiniCard(coords.lat, coords.lng, title, sub);
+        } else {
+          const coordText = `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
+          select(coords.lat, coords.lng, coordText);
+          updateMiniCard(coords.lat, coords.lng, coordText, 'No road found here');
+        }
+      });
+    }
+    return;
+  }
+
+  if(geocoder){
+    geocoder.geocode({address: q, componentRestrictions: {country: 'BD'}}, (results, status) => {
+      if(status === 'OK' && results[0]){
+        const lat = results[0].geometry.location.lat();
+        const lng = results[0].geometry.location.lng();
+        const { title, sub } = extractRoadAndArea(results);
+        gMap.panTo({lat, lng});
+        gMap.setZoom(14);
+        select(lat, lng, results[0].formatted_address);
+        updateMiniCard(lat, lng, title, sub);
+      } else {
+        alert(t('notfound'));
+      }
+    });
+  }
+};
+
+// Draggable Left/Right Resizer
+(function() {
+  const resizer = $('dragResizer');
+  const mapCol = document.querySelector('.map-col');
+  const rightCol = document.querySelector('.right-col');
+  const main = document.querySelector('main');
+  if (!resizer || !mapCol || !rightCol || !main) return;
+
+  let isDragging = false;
+  const startDrag = (e) => {
+    isDragging = true;
+    resizer.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    if (e.preventDefault) e.preventDefault();
+  };
+  const onDrag = (clientX) => {
+    if (!isDragging) return;
+    const rect = main.getBoundingClientRect();
+    let pct = ((clientX - rect.left) / rect.width) * 100;
+    pct = Math.max(20, Math.min(80, pct));
+    mapCol.style.flex = `0 0 ${pct}%`;
+    rightCol.style.flex = `0 0 ${100 - pct}%`;
+    if (window.google && gMap) google.maps.event.trigger(gMap, 'resize');
+  };
+  const stopDrag = () => {
+    if (!isDragging) return;
+    isDragging = false;
+    resizer.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  };
+
+  resizer.addEventListener('mousedown', startDrag);
+  window.addEventListener('mousemove', e => onDrag(e.clientX));
+  window.addEventListener('mouseup', stopDrag);
+  resizer.addEventListener('touchstart', startDrag, { passive: false });
+  window.addEventListener('touchmove', e => { if (e.touches[0]) onDrag(e.touches[0].clientX); }, { passive: true });
+  window.addEventListener('touchend', stopDrag);
+})();
+
+$('lang').onclick = () => { lang = lang === 'bn' ? 'en' : 'bn'; save('lang', lang); render(); };
+$('theme').onclick = () => setTheme(!document.body.classList.contains('dark'));
+setTheme(read('theme') !== 'light');
+render();
+loadGoogleMaps();
+</script>
+</body>
+</html>

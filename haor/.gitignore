@@ -1,0 +1,6 @@
+.venv/
+haor/.venv/
+__pycache__/
+haor/__pycache__/
+*.pyc
+*.pth

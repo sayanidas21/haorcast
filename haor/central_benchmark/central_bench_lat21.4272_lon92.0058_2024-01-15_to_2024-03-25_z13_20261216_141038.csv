@@ -1,0 +1,8 @@
+Architecture,Checkpoint,Channels,Params_M,Land_pct,River_pct,Flood_pct,River_km2,Flood_km2,Total_Water_km2,Water_Confidence_pct,Water_IoU_vs_PNetPP_pct,Latency_ms
+3-Ch RGB U-Net++,master_model.pth,3,13.63,100.0,0.0,0.0,0.0,0.0,0.0,98.93,0.0,647.31
+6-Ch U-Net++,sentinel_master_model.pth,6,13.63,96.84,2.6,0.57,0.5382,0.118,0.6562,96.01,67.45,725.47
+PNet++ (Ours - Proposed),checkpoints\pnet_plusplus_tier2_6000_best.pth,6,3.27,97.8,2.05,0.15,0.4243,0.031,0.4553,80.84,100.0,380.63
+6-Ch Standard U-Net,sentinel_unet.pth,6,13.16,96.87,2.55,0.58,0.5284,0.1199,0.6483,95.58,67.45,349.57
+6-Ch DeepLabV3+,sentinel_deeplab.pth,6,11.68,97.38,2.39,0.23,0.4955,0.0475,0.5429,90.42,66.58,364.95
+6-Ch FPN,sentinel_fpn.pth,6,12.48,96.92,2.67,0.41,0.5543,0.0851,0.6394,94.12,66.59,327.0
+6-Ch MA-Net,sentinel_manet.pth,6,17.17,96.75,2.61,0.64,0.5404,0.1329,0.6733,95.89,64.08,336.43
