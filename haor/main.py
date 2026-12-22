@@ -263,4 +263,4 @@ def finish(job: str, body: bytes = Body(..., media_type="application/octet-strea
 
 
 # Must remain at the very bottom
-app.mount("/", StaticFiles(directory="static", html=True))
+app.mount("/", StaticFiles(directory="haor/static", html=True))
