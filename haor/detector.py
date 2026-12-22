@@ -2,10 +2,10 @@
 the server only fetches satellite data and post-processes the model outputs,
 using the functions in central_inference.py (which stays unchanged)."""
 import base64
-import os
 import tempfile
 import threading
 import uuid
+import os
 import sys
 import types
 
@@ -32,11 +32,23 @@ if os.environ.get("RENDER"):
             if mod == "matplotlib":
                 m.use = lambda *a, **kw: None
             sys.modules[mod] = m
+
+    sys.modules["torch"].nn = sys.modules["torch.nn"]
+    sys.modules["torch.nn"].functional = sys.modules["torch.nn.functional"]
+    sys.modules["matplotlib"].pyplot = sys.modules["matplotlib.pyplot"]
+    sys.modules["matplotlib"].patches = sys.modules["matplotlib.patches"]
     torch = None
 else:
     import torch
 
 from . import central_inference as ci
+
+_ee_creds = os.environ.get("EE_CREDENTIALS")
+if _ee_creds:
+    _cred_path = os.path.expanduser("~/.config/earthengine/credentials")
+    os.makedirs(os.path.dirname(_cred_path), exist_ok=True)
+    with open(_cred_path, "w") as _f:
+        _f.write(_ee_creds)
 _ee_creds = os.environ.get("EE_CREDENTIALS")
 if _ee_creds:
     _cred_path = os.path.expanduser("~/.config/earthengine/credentials")
