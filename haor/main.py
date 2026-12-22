@@ -245,7 +245,7 @@ def prepare(lat: float, lon: float, start: date, end: date):
     if not start < end <= date.today():
         raise HTTPException(400, "dates")
     try:
-        import detector
+        from . import detector
         return detector.prepare(lat, lon, start.isoformat(), end.isoformat())
     except Exception:
         traceback.print_exc()
@@ -255,7 +255,7 @@ def prepare(lat: float, lon: float, start: date, end: date):
 @app.post("/api/finish/{job}")
 def finish(job: str, body: bytes = Body(..., media_type="application/octet-stream")):
     try:
-        import detector
+        from . import detector
         return detector.finish(job, body)
     except Exception:
         traceback.print_exc()
