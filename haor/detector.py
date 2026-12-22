@@ -68,6 +68,100 @@ def _encode_png(bgr_img):
     return "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode()
 
 
+def _save_central_grid_cv2(static_rgb_float, chip, results, lat, lon, start_date, end_date, zoom, out_path):
+    """Exact 2x7 (14-panel) central_inference grid rendered with OpenCV (no matplotlib)."""
+    bg = (29, 24, 22)  # #16181d in BGR
+    s2_rgb = np.clip(chip[:, :, :3] * 3.2, 0.0, 1.0)
+    false_nir = np.clip(np.stack([chip[:, :, 3], chip[:, :, 0], chip[:, :, 1]], axis=-1) * 2.8, 0.0, 1.0)
+    sar_vv = np.clip(chip[:, :, 4], 0.0, 1.0)
+    sar_vh = np.clip(chip[:, :, 5], 0.0, 1.0)
+
+    def to_bgr(arr):
+        if arr.ndim == 2:
+            g = (np.clip(arr, 0.0, 1.0) * 255).astype(np.uint8)
+            return cv2.cvtColor(g, cv2.COLOR_GRAY2BGR)
+        return (np.clip(arr[:, :, ::-1], 0.0, 1.0) * 255).astype(np.uint8)
+
+    def raw_mask_bgr(mask):
+        canvas = np.full((256, 256, 3), (28, 23, 20), dtype=np.uint8)
+        canvas[mask == 1] = (242, 89, 13)    # Blue (River) in BGR
+        canvas[mask == 2] = (26, 217, 250)   # Yellow (Flood) in BGR
+        return canvas
+
+    def overlay_bgr(base_rgb_f, mask):
+        ov = base_rgb_f.copy()
+        blue = np.array([0.05, 0.35, 0.95], dtype=np.float32)
+        yellow = np.array([0.98, 0.85, 0.10], dtype=np.float32)
+        ov[mask == 1] = 0.25 * ov[mask == 1] + 0.75 * blue
+        ov[mask == 2] = 0.25 * ov[mask == 2] + 0.75 * yellow
+        return to_bgr(ov)
+
+    rgb_res = next((r for r in results if r["key"] == "rgb_unetpp"), results[0])
+    pnet_res = next((r for r in results if r["key"] == "pnet_pp"), results[2])
+
+    tile_w, tile_h = 256, 256
+    hdr_h, gap, pad_x, top_pad, footer_h = 38, 12, 16, 16, 36
+    cols, rows = 7, 2
+    W = pad_x * 2 + cols * tile_w + (cols - 1) * gap
+    H = top_pad + rows * (hdr_h + tile_h) + gap + footer_h
+    canvas = np.full((H, W, 3), bg, dtype=np.uint8)
+
+    row1_panels = [
+        (to_bgr(static_rgb_float), "1. Static RGB Basemap", "(Input to 3-Ch U-Net++)", False),
+        (to_bgr(s2_rgb), "2. Sentinel-2 True RGB", "(B4, B3, B2 Silt/Haze)", False),
+        (to_bgr(false_nir), "3. False-Color NIR", "(B8, B4, B3 Water=Black)", False),
+        (to_bgr(sar_vv), "4. Sentinel-1 SAR VV", "(All-Weather C-Band)", False),
+        (to_bgr(sar_vh), "5. Sentinel-1 SAR VH", "(Cross-Pol Backscatter)", False),
+        (raw_mask_bgr(rgb_res["mask"]), "6. 3-Ch Raw Mask", "(RGB Baseline Class Map)", False),
+        (raw_mask_bgr(pnet_res["mask"]), "7. PNet++ Raw Mask", "(Proposed Class Map)", True),
+    ]
+
+    for c, (img, line1, line2, is_yellow) in enumerate(row1_panels):
+        x0 = pad_x + c * (tile_w + gap)
+        y0 = top_pad + hdr_h
+        color = (79, 213, 255) if is_yellow else (255, 255, 255)
+        cv2.putText(canvas, line1, (x0, y0 - 22), cv2.FONT_HERSHEY_SIMPLEX, 0.44, color, 1, cv2.LINE_AA)
+        cv2.putText(canvas, line2, (x0, y0 - 7), cv2.FONT_HERSHEY_SIMPLEX, 0.36, color, 1, cv2.LINE_AA)
+        canvas[y0:y0 + tile_h, x0:x0 + tile_w] = img
+
+        if c == 6:
+            lx, ly = x0 + tile_w - 86, y0 + tile_h - 62
+            cv2.rectangle(canvas, (lx, ly), (x0 + tile_w - 6, y0 + tile_h - 6), (43, 35, 31), -1)
+            cv2.rectangle(canvas, (lx, ly), (x0 + tile_w - 6, y0 + tile_h - 6), (255, 255, 255), 1)
+            for idx, (lbl, col) in enumerate([
+                ("Land (0)", (28, 23, 20)),
+                ("River (1)", (242, 89, 13)),
+                ("Flood (2)", (26, 217, 250)),
+            ]):
+                by = ly + 6 + idx * 17
+                cv2.rectangle(canvas, (lx + 6, by), (lx + 18, by + 10), col, -1)
+                cv2.rectangle(canvas, (lx + 6, by), (lx + 18, by + 10), (255, 255, 255), 1)
+                cv2.putText(canvas, lbl, (lx + 24, by + 9), cv2.FONT_HERSHEY_SIMPLEX, 0.33, (255, 255, 255), 1, cv2.LINE_AA)
+
+    for c, res in enumerate(results):
+        x0 = pad_x + c * (tile_w + gap)
+        y0 = top_pad + hdr_h + tile_h + gap + hdr_h
+        base_img = static_rgb_float if res["in_channels"] == 3 else s2_rgb
+        ov_img = overlay_bgr(base_img, res["mask"])
+        st = res["stats"]
+        is_proposed = res["key"] == "pnet_pp"
+        color = (79, 213, 255) if is_proposed else (255, 255, 255)
+        line1 = f"{c + 8}. {res['label']}"
+        line2 = f"R: {st['river_pct']:.1f}% ({st['river_km2']:.2f} km2) | F: {st['flood_pct']:.1f}% ({st['flood_km2']:.2f} km2)"
+        cv2.putText(canvas, line1, (x0, y0 - 22), cv2.FONT_HERSHEY_SIMPLEX, 0.44, color, 1, cv2.LINE_AA)
+        cv2.putText(canvas, line2, (x0, y0 - 7), cv2.FONT_HERSHEY_SIMPLEX, 0.34, color, 1, cv2.LINE_AA)
+        canvas[y0:y0 + tile_h, x0:x0 + tile_w] = ov_img
+        if is_proposed:
+            cv2.rectangle(canvas, (x0, y0), (x0 + tile_w - 1, y0 + tile_h - 1), (79, 213, 255), 2)
+
+    footer = (
+        f"CENTRAL 7-ARCHITECTURE HAOR BENCHMARK  |  Lat: {lat:.4f}, Lon: {lon:.4f} (Zoom {zoom})  |  "
+        f"Sentinel Window: {start_date} to {end_date}  |  Baselines: EfficientNet-B3 vs. Ours: PNet++"
+    )
+    cv2.putText(canvas, footer, (pad_x, H - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (240, 230, 224), 1, cv2.LINE_AA)
+    cv2.imwrite(out_path, canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+
+
 def prepare(lat, lon, start_date, end_date):
     static_bgr, _ = ci.auto_dehaze_bgr(ci.fetch_static_rgb_tile(lat, lon, ZOOM))
     chip = ci.fetch_sentinel_stack(lat, lon, start_date, end_date, EE_PROJECT, ZOOM)
@@ -181,7 +275,6 @@ def finish(job, body):
     else:
         # Pure NumPy inference fallback for Render (no PyTorch needed)
         for idx, (spec, views) in enumerate(zip(specs, logits)):
-            # Average softmax probabilities across the 3 TTA views -> shape (3, 256, 256)
             probs = _np_softmax(views, axis=1).mean(axis=0)
             if spec["in_channels"] == 3:
                 mask = np.argmax(probs, axis=0).astype(np.uint8)
@@ -192,7 +285,6 @@ def finish(job, body):
                 else:
                     r_th, w_th = 0.70, 0.55
 
-                # Blend with JRC permanence prior on the water class (channel 1)
                 if prior is not None:
                     probs = probs.copy()
                     probs[1] = 0.35 * probs[1] + 0.65 * np.clip(prior, 0.0, 1.0)
@@ -266,39 +358,8 @@ def finish(job, body):
             ci.save_central_grid(static_rgb, chip, results, lat, data["lon"],
                                  data["start"], data["end"], ZOOM, path)
         else:
-            panels = []
-
-            rgb_tile = data["bgr"].copy()
-            cv2.putText(rgb_tile, "Static RGB", (8, 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
-            cv2.putText(rgb_tile, "Static RGB", (8, 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (20, 20, 20), 1, cv2.LINE_AA)
-            panels.append(rgb_tile)
-
-            s2_tile = s2_bgr.copy()
-            cv2.putText(s2_tile, "Sentinel-2 RGB", (8, 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
-            cv2.putText(s2_tile, "Sentinel-2 RGB", (8, 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (20, 20, 20), 1, cv2.LINE_AA)
-            panels.append(s2_tile)
-
-            for r in results:
-                ov = data["bgr"].copy()
-                ov[r["mask"] == 1] = (210, 105, 25)
-                ov[r["mask"] == 2] = (35, 200, 240)
-                tile = cv2.addWeighted(ov, 0.72, data["bgr"], 0.28, 0)
-                lbl = r["label"][:22]
-                cv2.putText(tile, lbl, (8, 22),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2, cv2.LINE_AA)
-                cv2.putText(tile, lbl, (8, 22),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (20, 20, 20), 1, cv2.LINE_AA)
-                panels.append(tile)
-
-            while len(panels) % 3 != 0:
-                panels.append(np.full_like(data["bgr"], (29, 24, 22)))
-
-            rows = [np.hstack(panels[i:i + 3]) for i in range(0, len(panels), 3)]
-            cv2.imwrite(path, np.vstack(rows))
+            _save_central_grid_cv2(static_rgb, chip, results, lat, data["lon"],
+                                   data["start"], data["end"], ZOOM, path)
 
         with open(path, "rb") as f:
             grid_image = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
