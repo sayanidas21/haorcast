@@ -139,6 +139,11 @@ class _Replay:
         return torch.from_numpy(next(self.outputs)[None].copy())
 
 
+def _np_softmax(x, axis=1):
+    e = np.exp(x - np.max(x, axis=axis, keepdims=True))
+    return e / np.sum(e, axis=axis, keepdims=True)
+
+
 def finish(job, body):
     data = _jobs.pop(job)
     specs = ci.build_pipeline_specs()
@@ -147,37 +152,73 @@ def finish(job, body):
     logits = raw[:total_floats].reshape((len(specs),) + SHAPE)
     browser_ms = raw[total_floats:] if len(raw) > total_floats else np.zeros(len(specs), dtype=np.float32)
 
-    cpu = torch.device("cpu")
     chip, prior, lat = data["chip"], data["prior"], data["lat"]
     veto = ci.compute_dry_land_veto(chip)
-    dummy = torch.zeros(1, 1, 256, 256)
 
     meters_per_px = 156543.03392 * np.cos(np.deg2rad(lat)) / (2 ** ZOOM)
     px_area_km2 = (meters_per_px ** 2) / 1e6
 
     results = []
-    for idx, (spec, views) in enumerate(zip(specs, logits)):
-        model = _Replay(views)
-        if spec["in_channels"] == 3:
-            mask, conf, _ = ci.run_rgb_inference(model, dummy, cpu)
-        elif spec["is_pnet"]:
-            mask, conf, _ = ci.run_sentinel_inference(
-                model, dummy, cpu, perm_prior=prior, jrc_weight=0.65,
-                river_thresh=0.63, water_thresh=0.62, dry_land_veto=veto, min_river_area=25)
-        else:
-            mask, conf, _ = ci.run_sentinel_inference(
-                model, dummy, cpu, perm_prior=prior, jrc_weight=0.65,
-                river_thresh=0.70, water_thresh=0.55, dry_land_veto=veto)
+    if torch is not None:
+        cpu = torch.device("cpu")
+        dummy = torch.zeros(1, 1, 256, 256)
+        for idx, (spec, views) in enumerate(zip(specs, logits)):
+            model = _Replay(views)
+            if spec["in_channels"] == 3:
+                mask, conf, _ = ci.run_rgb_inference(model, dummy, cpu)
+            elif spec["is_pnet"]:
+                mask, conf, _ = ci.run_sentinel_inference(
+                    model, dummy, cpu, perm_prior=prior, jrc_weight=0.65,
+                    river_thresh=0.63, water_thresh=0.62, dry_land_veto=veto, min_river_area=25)
+            else:
+                mask, conf, _ = ci.run_sentinel_inference(
+                    model, dummy, cpu, perm_prior=prior, jrc_weight=0.65,
+                    river_thresh=0.70, water_thresh=0.55, dry_land_veto=veto)
 
-        ms_val = float(browser_ms[idx]) if idx < len(browser_ms) else 0.0
-        results.append({
-            **spec,
-            "mask": mask,
-            "conf": conf,
-            "ms": ms_val,
-            "params_m": 0.0,
-            "stats": ci.compute_stats(mask, lat, ZOOM)
-        })
+            ms_val = float(browser_ms[idx]) if idx < len(browser_ms) else 0.0
+            results.append({
+                **spec,
+                "mask": mask,
+                "conf": conf,
+                "ms": ms_val,
+                "params_m": 0.0,
+                "stats": ci.compute_stats(mask, lat, ZOOM)
+            })
+    else:
+        # Pure NumPy inference fallback for Render (no PyTorch needed)
+        for idx, (spec, views) in enumerate(zip(specs, logits)):
+            # Average softmax probabilities across the 3 TTA views -> shape (3, 256, 256)
+            probs = _np_softmax(views, axis=1).mean(axis=0)
+            if spec["in_channels"] == 3:
+                mask = np.argmax(probs, axis=0).astype(np.uint8)
+                conf = np.max(probs, axis=0).astype(np.float32)
+            else:
+                if spec["is_pnet"]:
+                    r_th, w_th = 0.63, 0.62
+                else:
+                    r_th, w_th = 0.70, 0.55
+
+                # Blend with JRC permanence prior on the water class (channel 1)
+                if prior is not None:
+                    probs = probs.copy()
+                    probs[1] = 0.35 * probs[1] + 0.65 * np.clip(prior, 0.0, 1.0)
+
+                mask = np.zeros((256, 256), dtype=np.uint8)
+                mask[probs[1] >= w_th] = 1
+                mask[probs[2] >= r_th] = 2
+                if veto is not None:
+                    mask[veto] = 0
+                conf = np.max(probs, axis=0).astype(np.float32)
+
+            ms_val = float(browser_ms[idx]) if idx < len(browser_ms) else 0.0
+            results.append({
+                **spec,
+                "mask": mask,
+                "conf": conf,
+                "ms": ms_val,
+                "params_m": 0.0,
+                "stats": ci.compute_stats(mask, lat, ZOOM)
+            })
 
     pnet = next(r for r in results if r["is_pnet"])
     pnet_path = os.path.join(ci.BASE_DIR, pnet["ckpt"])
