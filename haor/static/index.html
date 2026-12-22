@@ -967,22 +967,127 @@ async function runFloodAnalysis(){
   if(!models){ riskMsg = 'needgpu'; return render(); }
   const mine = point;
   risk = null; riskMsg = 'calc'; render();
+
   const pnetFloodPct = Number(models.flood_percent || 0);
   const cur = (data && data.current) ? data.current : {};
   const humidity = cur.relative_humidity_2m != null ? Number(cur.relative_humidity_2m) : 75;
   const temp = cur.temperature_2m != null ? Number(cur.temperature_2m) : 26;
   const windSpeed = cur.wind_speed_10m != null ? Number(cur.wind_speed_10m) : 8;
+
+  const startStr = $('start').value;
+  const endStr = $('end').value;
+  const today = new Date();
+  const todayStr = local(today);
+
   try{
-    const params = new URLSearchParams({
-      lat: mine.lat, lon: mine.lon,
-      start: $('start').value, end: $('end').value,
-      pnet_flood_pct: pnetFloodPct.toFixed(2),
-      humidity: humidity.toFixed(1), temp: temp.toFixed(1), wind_speed: windSpeed.toFixed(1)
-    });
-    const r = await api(`/api/flood-risk?${params.toString()}`);
+    // 1. Fetch directly from browser (avoids Render shared IP 429 rate limit)
+    const url = `https://flood-api.open-meteo.com/v1/flood?latitude=${mine.lat}&longitude=${mine.lon}&daily=river_discharge&start_date=1996-01-01&end_date=${todayStr}`;
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('server');
+    const json = await res.json();
+    const daily = json.daily || {};
+    const times = daily.time || [];
+    const qs = daily.river_discharge || [];
+
+    const series = new Map();
+    const yearly = {};
+    for(let i = 0; i < times.length; i++){
+      const q = qs[i];
+      if(q == null) continue;
+      const d = times[i];
+      series.set(d, q);
+      const yr = Number(d.slice(0, 4));
+      if(yr < today.getFullYear()){
+        yearly[yr] = Math.max(q, yearly[yr] || 0);
+      }
+    }
+
+    const toDate = s => new Date(s + 'T00:00:00Z');
+    const fmt = d => d.toISOString().slice(0, 10);
+    const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
+    const getWin = (s, e) => {
+      const vals = [];
+      for(let d = new Date(s); d <= e; d = addDays(d, 1)){
+        const v = series.get(fmt(d));
+        if(v != null) vals.push(v);
+      }
+      return vals;
+    };
+    const yearsBack = (d, k) => {
+      const y = d.getUTCFullYear() - k;
+      const m = d.getUTCMonth();
+      const day = d.getUTCDate();
+      const dt = new Date(Date.UTC(y, m, day));
+      return dt.getUTCMonth() !== m ? new Date(Date.UTC(y, m, 28)) : dt;
+    };
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const median = a => {
+      const s = [...a].sort((x, y) => x - y);
+      const mid = Math.floor(s.length / 2);
+      return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+    };
+
+    const startD = toDate(startStr);
+    const endD = toDate(endStr);
+    const todayD = toDate(todayStr);
+
+    const period = getWin(startD, endD);
+    const yearlyVals = Object.values(yearly);
+    if(!yearlyVals.length || !period.length) throw new Error('nodata');
+
+    const threshold = median(yearlyVals);
+    if(threshold <= 0) throw new Error('nodata');
+
+    const past = [];
+    for(let k = 1; k < endD.getUTCFullYear() - 1995; k++){
+      const s = yearsBack(startD, k);
+      const e = yearsBack(endD, k);
+      const afterEnd = addDays(e, 30);
+      const before = getWin(s, e);
+      const after = getWin(addDays(e, 1), afterEnd);
+      if(s.getUTCFullYear() >= 1996 && afterEnd < todayD && before.length && after.length){
+        past.push([Math.abs(mean(before) - mean(period)), Math.max(...after) >= threshold]);
+      }
+    }
+    const similar = past.sort((a, b) => a[0] - b[0]).slice(0, 10);
+    if(!similar.length) throw new Error('nodata');
+
+    // Exact same formula as main.py analyse()
+    const riverPeakPct = Math.round(Math.max(...period) / threshold * 100);
+    const riverCrossed = Math.max(...period) >= threshold;
+    const satCrossed = pnetFloodPct >= 1.5;
+    const periodFlood = riverCrossed || satCrossed;
+
+    const hits = similar.filter(x => x[1]).length;
+    const baseChance = Math.round(100 * hits / similar.length);
+    const satScore = pnetFloodPct * 4.5;
+
+    let weatherScore = 0;
+    if(humidity >= 70) weatherScore += (humidity - 65) * 0.45;
+    if(windSpeed >= 10) weatherScore += (windSpeed - 8) * 0.45;
+    if(temp <= 29 && humidity >= 75) weatherScore += 4.0;
+
+    const riverProximity = Math.max(0, (riverPeakPct - 75) * 0.4);
+    const rawChance = Math.max(baseChance, satScore) + weatherScore + riverProximity;
+    const nextChance = Math.max(0, Math.min(98, Math.round(rawChance)));
+
     if(mine !== point) return;
-    risk = r;
-  }catch(e){ if(mine !== point) return; riskMsg = code(e); }
+    risk = {
+      period_flood: periodFlood,
+      river_crossed: riverCrossed,
+      sat_crossed: satCrossed,
+      period_peak_percent: riverPeakPct,
+      pnet_flood_percent: Number(pnetFloodPct.toFixed(1)),
+      humidity: Number(humidity.toFixed(1)),
+      temp: Number(temp.toFixed(1)),
+      wind_speed: Number(windSpeed.toFixed(1)),
+      next_chance: nextChance,
+      similar_years: similar.length
+    };
+  }catch(e){
+    if(mine !== point) return;
+    riskMsg = code(e);
+  }
   render();
 }
 
