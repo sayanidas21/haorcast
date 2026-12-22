@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import torch
 
-import central_inference as ci
+from . import central_inference as ci
 
 ZOOM = 13
 EE_PROJECT = "earnest-vine-516714-v7"
