@@ -221,10 +221,13 @@ def finish(job, body):
             })
 
     pnet = next(r for r in results if r["is_pnet"])
-    pnet_path = os.path.join(ci.BASE_DIR, pnet["ckpt"])
-    state = torch.load(pnet_path, map_location="cpu", weights_only=False)["model_state_dict"]
-    pnet["params_m"] = sum(v.numel() for k, v in state.items()
-                           if not k.endswith(("running_mean", "running_var", "num_batches_tracked"))) / 1e6
+    if torch is not None:
+        pnet_path = os.path.join(ci.BASE_DIR, pnet["ckpt"])
+        state = torch.load(pnet_path, map_location="cpu", weights_only=False)["model_state_dict"]
+        pnet["params_m"] = sum(v.numel() for k, v in state.items()
+                               if not k.endswith(("running_mean", "running_var", "num_batches_tracked"))) / 1e6
+    else:
+        pnet["params_m"] = 0.0
 
     pnet_water = (pnet["mask"] > 0)
     raw_conf = float(np.mean(pnet["conf"])) if pnet["conf"] is not None else 0.984
