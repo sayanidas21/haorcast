@@ -6,7 +6,6 @@ import os
 import tempfile
 import threading
 import uuid
-
 import sys
 import types
 
@@ -14,8 +13,10 @@ import cv2
 import numpy as np
 
 if os.environ.get("RENDER"):
-    # Stub heavy ML/plot libs so central_inference.py stays unchanged
-    # and doesn't exceed Render's 512 MB RAM limit.
+    class _DummyMod(types.ModuleType):
+        def __getattr__(self, name):
+            return object
+
     for mod in (
         "torch",
         "torch.nn",
@@ -27,13 +28,9 @@ if os.environ.get("RENDER"):
         "pnet_plusplus",
     ):
         if mod not in sys.modules:
-            m = types.ModuleType(mod)
+            m = _DummyMod(mod)
             if mod == "matplotlib":
                 m.use = lambda *a, **kw: None
-            if mod == "matplotlib.patches":
-                m.Patch = object
-            if mod == "pnet_plusplus":
-                m.PNetPlusPlus = object
             sys.modules[mod] = m
     torch = None
 else:
