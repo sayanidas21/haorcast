@@ -1063,9 +1063,12 @@ async function runFloodAnalysis(){
     const satScore = pnetFloodPct * 4.5;
 
     let weatherScore = 0;
-    if(humidity >= 70) weatherScore += (humidity - 65) * 0.45;
-    if(windSpeed >= 10) weatherScore += (windSpeed - 8) * 0.45;
-    if(temp <= 29 && humidity >= 75) weatherScore += 4.0;
+    const hasWaterSignal = baseChance > 0 || pnetFloodPct > 0.2 || riverPeakPct >= 75;
+    if (hasWaterSignal) {
+      if (humidity >= 75) weatherScore += (humidity - 70) * 0.35;
+      if (windSpeed >= 12) weatherScore += (windSpeed - 10) * 0.4;
+      if (temp >= 24 && temp <= 32 && humidity >= 80) weatherScore += 3.0;
+    }
 
     const riverProximity = Math.max(0, (riverPeakPct - 75) * 0.4);
     const rawChance = Math.max(baseChance, satScore) + weatherScore + riverProximity;
