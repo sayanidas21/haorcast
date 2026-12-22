@@ -7,9 +7,37 @@ import tempfile
 import threading
 import uuid
 
+import sys
+import types
+
 import cv2
 import numpy as np
-import torch
+
+if os.environ.get("RENDER"):
+    # Stub heavy ML/plot libs so central_inference.py stays unchanged
+    # and doesn't exceed Render's 512 MB RAM limit.
+    for mod in (
+        "torch",
+        "torch.nn",
+        "torch.nn.functional",
+        "segmentation_models_pytorch",
+        "matplotlib",
+        "matplotlib.pyplot",
+        "matplotlib.patches",
+        "pnet_plusplus",
+    ):
+        if mod not in sys.modules:
+            m = types.ModuleType(mod)
+            if mod == "matplotlib":
+                m.use = lambda *a, **kw: None
+            if mod == "matplotlib.patches":
+                m.Patch = object
+            if mod == "pnet_plusplus":
+                m.PNetPlusPlus = object
+            sys.modules[mod] = m
+    torch = None
+else:
+    import torch
 
 from . import central_inference as ci
 
