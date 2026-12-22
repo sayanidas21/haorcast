@@ -1,7 +1,7 @@
 import traceback
 from datetime import date, timedelta
 from statistics import mean, median
-
+from pathlib import Path
 import requests
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -263,4 +263,4 @@ def finish(job: str, body: bytes = Body(..., media_type="application/octet-strea
 
 
 # Must remain at the very bottom
-app.mount("/", StaticFiles(directory="haor/static", html=True))
+app.mount("/", StaticFiles(directory=str(Path(__file__).resolve().parent / "static"), html=True))
