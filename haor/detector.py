@@ -40,6 +40,12 @@ else:
     import torch
 
 from . import central_inference as ci
+_ee_creds = os.environ.get("EE_CREDENTIALS")
+if _ee_creds:
+    _cred_path = os.path.expanduser("~/.config/earthengine/credentials")
+    os.makedirs(os.path.dirname(_cred_path), exist_ok=True)
+    with open(_cred_path, "w") as _f:
+        _f.write(_ee_creds)
 
 ZOOM = 13
 EE_PROJECT = "earnest-vine-516714-v7"
