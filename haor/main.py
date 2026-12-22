@@ -14,8 +14,8 @@ def get(url, **params):
     try:
         r = requests.get(url, params=params, timeout=60)
         r.raise_for_status()
-    except requests.RequestException:
-        raise HTTPException(502, "server")
+    except requests.RequestException as e:
+        raise HTTPException(502, f"{url} -> {e}")
     return r.json()
 
 
