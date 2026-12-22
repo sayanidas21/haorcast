@@ -49,12 +49,6 @@ if _ee_creds:
     os.makedirs(os.path.dirname(_cred_path), exist_ok=True)
     with open(_cred_path, "w") as _f:
         _f.write(_ee_creds)
-_ee_creds = os.environ.get("EE_CREDENTIALS")
-if _ee_creds:
-    _cred_path = os.path.expanduser("~/.config/earthengine/credentials")
-    os.makedirs(os.path.dirname(_cred_path), exist_ok=True)
-    with open(_cred_path, "w") as _f:
-        _f.write(_ee_creds)
 
 ZOOM = 13
 EE_PROJECT = "earnest-vine-516714-v7"
@@ -272,10 +266,40 @@ def finish(job, body):
             ci.save_central_grid(static_rgb, chip, results, lat, data["lon"],
                                  data["start"], data["end"], ZOOM, path)
         else:
-            placeholder = np.full((300, 900, 3), (29, 24, 22), dtype=np.uint8)
-            cv2.putText(placeholder, "HaorCast analysis complete", (30, 160),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
-            cv2.imwrite(path, placeholder)
+            panels = []
+
+            rgb_tile = data["bgr"].copy()
+            cv2.putText(rgb_tile, "Static RGB", (8, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
+            cv2.putText(rgb_tile, "Static RGB", (8, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (20, 20, 20), 1, cv2.LINE_AA)
+            panels.append(rgb_tile)
+
+            s2_tile = s2_bgr.copy()
+            cv2.putText(s2_tile, "Sentinel-2 RGB", (8, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
+            cv2.putText(s2_tile, "Sentinel-2 RGB", (8, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (20, 20, 20), 1, cv2.LINE_AA)
+            panels.append(s2_tile)
+
+            for r in results:
+                ov = data["bgr"].copy()
+                ov[r["mask"] == 1] = (210, 105, 25)
+                ov[r["mask"] == 2] = (35, 200, 240)
+                tile = cv2.addWeighted(ov, 0.72, data["bgr"], 0.28, 0)
+                lbl = r["label"][:22]
+                cv2.putText(tile, lbl, (8, 22),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2, cv2.LINE_AA)
+                cv2.putText(tile, lbl, (8, 22),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (20, 20, 20), 1, cv2.LINE_AA)
+                panels.append(tile)
+
+            while len(panels) % 3 != 0:
+                panels.append(np.full_like(data["bgr"], (29, 24, 22)))
+
+            rows = [np.hstack(panels[i:i + 3]) for i in range(0, len(panels), 3)]
+            cv2.imwrite(path, np.vstack(rows))
+
         with open(path, "rb") as f:
             grid_image = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
 
