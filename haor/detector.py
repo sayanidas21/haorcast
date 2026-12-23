@@ -187,9 +187,12 @@ def finish(job, body):
                 "stats": ci.compute_stats(mask, lat, ZOOM)
             })
     else:
-        # Exact central_inference.py post-processing using NumPy/OpenCV (no PyTorch needed)
+        # Pure NumPy inference fallback for Render (no PyTorch needed)
         for idx, (spec, views) in enumerate(zip(specs, logits)):
-            probs = _np_softmax(views, axis=1).mean(axis=0)
+            p1 = _np_softmax(views[0], axis=0)
+            p2 = _np_softmax(views[1], axis=0)[:, :, ::-1]
+            p3 = _np_softmax(views[2], axis=0)[:, ::-1, :]
+            probs = (p1 + p2 + p3) / 3.0
             if spec["in_channels"] == 3:
                 river_prob = probs[1]
                 flood_prob = probs[2]
