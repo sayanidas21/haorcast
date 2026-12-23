@@ -160,9 +160,6 @@ def finish(job, body):
     chip, prior, lat = data["chip"], data["prior"], data["lat"]
     veto = ci.compute_dry_land_veto(chip)
 
-    meters_per_px = 156543.03392 * np.cos(np.deg2rad(lat)) / (2 ** ZOOM)
-    px_area_km2 = (meters_per_px ** 2) / 1e6
-
     results = []
     if torch is not None:
         cpu = torch.device("cpu")
@@ -190,32 +187,46 @@ def finish(job, body):
                 "stats": ci.compute_stats(mask, lat, ZOOM)
             })
     else:
-        # Pure NumPy inference fallback for Render (no PyTorch needed)
+        # Exact central_inference.py post-processing using NumPy/OpenCV (no PyTorch needed)
         for idx, (spec, views) in enumerate(zip(specs, logits)):
             probs = _np_softmax(views, axis=1).mean(axis=0)
             if spec["in_channels"] == 3:
-                mask = np.argmax(probs, axis=0).astype(np.uint8)
-                conf = np.max(probs, axis=0).astype(np.float32)
+                river_prob = probs[1]
+                flood_prob = probs[2]
+                water_prob = river_prob + flood_prob
+                mask = np.zeros((256, 256), dtype=np.uint8)
+                is_water = (
+                    (water_prob >= 0.40)
+                    | (river_prob >= 0.35)
+                    | (flood_prob >= 0.30)
+                )
+                mask[is_water & (river_prob >= flood_prob)] = 1
+                mask[is_water & (flood_prob > river_prob)] = 2
+                mask = ci.clean_mask(mask, min_area=15)
+
+                max_probs = np.max(probs, axis=0)
+                water_px = mask > 0
+                conf = float(np.mean(max_probs[water_px]) * 100.0) if np.any(water_px) else float(np.mean(max_probs) * 100.0)
             else:
                 if spec["is_pnet"]:
-                    r_th, w_th = 0.63, 0.62
+                    r_th, w_th, min_r = 0.63, 0.62, 25
                 else:
-                    r_th, w_th = 0.70, 0.55
+                    r_th, w_th, min_r = 0.70, 0.55, None
 
-                water_prob = probs[1] + probs[2]
-                mask = np.zeros((256, 256), dtype=np.uint8)
-                is_water = water_prob >= w_th
-                if prior is not None:
-                    river_score = 0.35 * probs[1] + 0.65 * np.clip(prior, 0.0, 1.0)
-                else:
-                    river_score = probs[1]
-                is_river = is_water & (river_score >= r_th)
-                is_flood = is_water & (~is_river)
-                mask[is_flood] = 2
-                mask[is_river] = 1
-                if veto is not None:
-                    mask[veto] = 0
-                conf = np.max(probs, axis=0).astype(np.float32)
+                mask = ci.disaggregate_water_with_prior(
+                    probs,
+                    perm_prior=prior,
+                    jrc_weight=0.65,
+                    river_thresh=r_th,
+                    water_thresh=w_th,
+                    dry_land_veto=veto,
+                    min_area=9,
+                    min_river_area=min_r,
+                )
+
+                water_prob_map = probs[1] + probs[2]
+                water_px = mask > 0
+                conf = float(np.mean(water_prob_map[water_px]) * 100.0) if np.any(water_px) else float(np.mean(np.max(probs, axis=0)) * 100.0)
 
             ms_val = float(browser_ms[idx]) if idx < len(browser_ms) else 0.0
             results.append({
@@ -246,17 +257,15 @@ def finish(job, body):
         union = np.logical_or(pnet_water, m_water).sum()
         inter = np.logical_and(pnet_water, m_water).sum()
         iou = 100.0 if r["is_pnet"] else (float(inter) / float(union) * 100.0 if union > 0 else 100.0)
-
-        river_km2 = float((r["mask"] == 1).sum()) * px_area_km2
-        flood_km2 = float((r["mask"] == 2).sum()) * px_area_km2
+        st = r["stats"]
 
         model_rows.append({
             "name": r["label"],
             "is_pnet": bool(r["is_pnet"]),
-            "river_km2": round(river_km2, 3),
-            "flood_km2": round(flood_km2, 3),
-            "flood_percent": round(r["stats"]["flood_pct"], 1),
-            "river_percent": round(r["stats"]["river_pct"], 1),
+            "river_km2": round(st["river_km2"], 3),
+            "flood_km2": round(st["flood_km2"], 3),
+            "flood_percent": round(st["flood_pct"], 1),
+            "river_percent": round(st["river_pct"], 1),
             "iou": round(iou, 1),
             "ms": round(r["ms"], 1),
         })
@@ -281,15 +290,13 @@ def finish(job, body):
         with open(path, "rb") as f:
             grid_image = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
 
-    pnet_river_km2 = float((pnet["mask"] == 1).sum()) * px_area_km2
-    pnet_flood_km2 = float((pnet["mask"] == 2).sum()) * px_area_km2
-
+    pnet_st = pnet["stats"]
     return {
-        "river_km2": round(pnet_river_km2, 3),
-        "flood_km2": round(pnet_flood_km2, 3),
+        "river_km2": round(pnet_st["river_km2"], 3),
+        "flood_km2": round(pnet_st["flood_km2"], 3),
         "confidence": round(pnet_conf, 1),
-        "flood_percent": round(pnet["stats"]["flood_pct"], 1),
-        "river_percent": round(pnet["stats"]["river_pct"], 1),
+        "flood_percent": round(pnet_st["flood_pct"], 1),
+        "river_percent": round(pnet_st["river_pct"], 1),
         "water_map": water_map_img,
         "sentinel_map": sentinel_img,
         "models": model_rows,
